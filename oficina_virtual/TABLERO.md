@@ -3,6 +3,8 @@ _Última actualización: 2026-12-04_
 
 Leyenda: 🟢 EN MISIÓN · 🟡 EN SALA DE REUNIONES · 🔵 EN DESCANSO (OPTIMIZANDO TOKENS)
 
+Fichas permanentes completas: 0 de 11 (todas en PENDIENTE DE CUESTIONARIO; ver `INDICE_OFICINA.md`).
+
 | Agente | Estado | Misión actual | XP | Nivel | Próximo hito |
 |---|---|---|---|---|---|
 | Director de Proyectos | 🔵 | — | 0 | Nv.1 Rookie | — |

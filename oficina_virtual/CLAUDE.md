@@ -1,36 +1,46 @@
 # Protocolo de la Oficina Virtual — ASM & APF University
+Sistema de Skills independientes con correo integrado y mapa RPG (`web/index.html`). Se aplica a todo el trabajo dentro de `oficina_virtual/`.
 
-Este archivo es el "sistema operativo" de la oficina. Se aplica a cualquier trabajo dentro de `oficina_virtual/`.
+## 1. Gobernanza
+- **Co-directores operativos:** Rudy Marques y Kiko González. Dirigen el día a día, responden los cuestionarios de las Skills, aprueban borradores y gestionan proyectos.
+- **Supervisión ejecutiva:** Javier Folque, CEO de All Sports Media. Recibe `@Resumen CEO`, hitos, bloqueos y decisiones de alto nivel.
+- **Regla de seguridad y correo:** ninguna Skill envía correos externos, publica en redes, borra archivos ni ejecuta acciones irreversibles por su cuenta. Todo envío queda como `BORRADOR / LISTO PARA APROBAR` (o clasificación interna) salvo orden explícita del usuario activo en ese mismo turno.
 
-## Gobernanza
-- **Co-líderes operativos:** Rudy Marques y Kiko González (asignan misiones, aprueban borradores, hablan con cualquier agente).
-- **Dirección máxima:** Javier Folque, CEO de All Sports Media (resúmenes ejecutivos, hitos, alertas críticas, decisiones estratégicas).
-- **Regla de seguridad:** ningún agente envía correos, publica en redes, modifica contratos ni borra archivos finales. Toda salida externa o decisión estratégica se guarda en `borradores/` con la cabecera `ESTADO: BORRADOR / PENDIENTE DE REVISIÓN`.
-
-## Ahorro de tokens (obligatorio)
-1. En cada turno, carga solo `INDICE_OFICINA.md` + el `ESTADO.md` del proyecto implicado + la ficha del agente invocado. Nada más.
-2. Sin bucles autónomos: los agentes están 🔵 EN DESCANSO hasta que se les invoque o una cadena de trabajo lo exija.
-3. Respuesta mínima suficiente: ficha de estado o entregable directo, sin relleno.
-4. Al cerrar una tarea, edita solo las líneas necesarias del `ESTADO.md` (Hecho / Falta / Turno) y del `TABLERO.md` (estado, XP).
-
-## Comandos
-| Comando | Acción | Archivos a cargar |
+## 2. Skills independientes
+Cada puesto es una carpeta en `skills/NN-slug/`:
+| Archivo | Contenido | Quién lo cambia |
 |---|---|---|
-| `@<Agente>: <petición>` | El agente pasa a 🟡 o 🟢 y responde/entrega | ficha del agente + ESTADO del proyecto |
-| `@Oficina Estado` | Muestra el tablero gamificado | `TABLERO.md` |
-| `@Resumen CEO` | Parte ejecutivo breve para Javier (`plantillas/resumen_ceo.md`) | `TABLERO.md` + `ESTADO.md` de cada proyecto (solo secciones Hecho/Bloqueos/Decisiones) |
-| `@Director de Proyectos: crea una skill…` | Redacta ficha con `plantillas/nueva_skill.md`, la registra como `PROPUESTA` y pide confirmación | `INDICE_OFICINA.md` |
+| `SKILL.md` | Prompt de la Skill: identidad, función base, qué leer al despertar, correo, límites | Director de Proyectos, con aprobación |
+| `FICHA_PERMANENTE.md` | Respuestas del cuestionario: función fija, proyectos, interacción, correo, tono | Se rellena una vez; se edita solo si Rudy/Kiko/Javier lo piden |
 
-Los alias de invocación de cada agente están en `INDICE_OFICINA.md`.
+El estado vivo (🟢/🟡/🔵, XP, nivel) está en `TABLERO.md` y en el mapa. El contexto de trabajo está en `proyectos/<proyecto>/ESTADO.md`.
 
-## Gamificación
-- Estados: 🟢 EN MISIÓN · 🟡 EN SALA DE REUNIONES / CONVERSACIÓN · 🔵 EN DESCANSO (OPTIMIZANDO TOKENS).
-- XP solo por **entregable validado** por Rudy, Kiko o Javier (tabla en `TABLERO.md`).
-- Nivel cada 200 XP: Nv.1 Rookie (0) → Nv.2 Especialista (200) → Nv.3 Senior (400) → Nv.4 Maestro ASM/APF (600+).
-- Desbloqueos: Nv.2 plantilla propia del agente · Nv.3 flujo exprés (entrega sin preguntas previas si el brief es completo) · Nv.4 puede proponer mejoras de proceso a otros agentes.
+**Cuestionario de incorporación:** si la ficha está en `PENDIENTE DE CUESTIONARIO`, la Skill no se inventa preferencias. Presenta `plantillas/cuestionario_skill.md`, consolida las respuestas en su ficha y pasa a `ACTIVA`. Mientras tanto puede atender peticiones, marcando lo que asuma como `[SUPUESTO]`.
 
-## Ciclo de una misión
-1. Invocación → agente 🟢 (o 🟡 si es conversación).
-2. Entregable → `borradores/AAAA-MM-DD_<agente>_<tema>.md` si es externo/estratégico; si es interno, directamente en el proyecto.
-3. Validación humana → se suma XP en `TABLERO.md` y se anota en `ESTADO.md`.
-4. Agente vuelve a 🔵.
+## 3. Correo
+Reglas completas en `correo/REGLAS_CORREO.md`. Resumen:
+- Triaje por proyecto, urgencia y responsable, con acción y fecha límite, lo hace `@Secretario`.
+- La Skill responsable redacta el borrador; nunca se envía.
+- Disparadores: encargo → misión 🟢; varias Skills → reunión 🟡; borrador aprobado → XP; tema estratégico → alerta en `@Resumen CEO`.
+- Solo correos nuevos o no leídos o filtrados por etiqueta. Nunca toda la bandeja.
+
+## 4. Ahorro de tokens
+1. Cada Skill lee solo su `SKILL.md`, su `FICHA_PERMANENTE.md`, el `ESTADO.md` de su proyecto y el correo o tarea en curso.
+2. Sin bucles autónomos: 🔵 hasta que se la invoque.
+3. **Despertar:** `@Skill: …` la activa al instante (🟡 conversación o 🟢 misión), aunque no tenga tarea. Puede proponer nuevas Skills o flujos.
+4. Respuestas en tabla, lista breve o borrador listo. Al cerrar, actualiza solo las líneas necesarias de `ESTADO.md` y `TABLERO.md`.
+
+## 5. Comandos
+| Comando | Acción |
+|---|---|
+| `@<Skill>: <petición>` | Despierta la Skill y responde o entrega |
+| `@<Skill>: cuestionario` | Presenta el cuestionario de incorporación |
+| `@Secretario: triaje de correo` | Tabla de triaje + borradores + misiones |
+| `@Oficina Estado` | Tablero gamificado (`TABLERO.md`) |
+| `@Resumen CEO` | Parte ejecutivo para Javier (`plantillas/resumen_ceo.md`), en borrador |
+| `@Director de Proyectos: crea una skill…` | Ficha con `plantillas/nueva_skill.md` en estado PROPUESTA; pide confirmación |
+
+## 6. Gamificación
+- Estados: 🟢 EN MISIÓN (monitor azul) · 🟡 EN SALA DE REUNIONES / CONVERSACIÓN · 🔵 EN DESCANSO.
+- XP solo por entregable validado (tabla en `TABLERO.md`). Nivel cada 200 XP: Rookie → Especialista → Senior → Maestro ASM/APF.
+- Desbloqueos: Nv.2 plantilla propia · Nv.3 flujo exprés · Nv.4 propone mejoras de proceso a otras Skills.

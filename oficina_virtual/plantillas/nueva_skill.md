@@ -10,4 +10,4 @@
 - **XP sugerida por entregable:** 
 - **Archivos que carga:** esta ficha + `ESTADO.md` de su proyecto.
 
-Al aprobarse: cambiar a ACTIVO, añadir fila en `INDICE_OFICINA.md` y en `TABLERO.md` (🔵, 0 XP, Nv.1).
+Al aprobarse: crear `skills/NN-slug/SKILL.md` (copiando la estructura de una existente) y `FICHA_PERMANENTE.md` en PENDIENTE DE CUESTIONARIO; añadir fila en `INDICE_OFICINA.md` y en `TABLERO.md` (🔵, 0 XP, Nv.1); presentar `plantillas/cuestionario_skill.md`.

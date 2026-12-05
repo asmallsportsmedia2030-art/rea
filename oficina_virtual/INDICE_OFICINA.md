@@ -1,22 +1,22 @@
 # ÍNDICE DE LA OFICINA — ASM & APF University
 > Carga mínima: este índice + el `ESTADO.md` del proyecto tratado + la ficha del agente. Protocolo completo: `CLAUDE.md`.
 
-## Agentes y skills registrados
-| # | Agente | Alias de invocación | Proyecto | Ficha | Estado registro |
+## Skills independientes registradas
+| # | Skill | Alias de invocación | Proyecto | Carpeta (SKILL.md + FICHA_PERMANENTE.md) | Ficha permanente |
 |---|---|---|---|---|---|
-| 1 | Director de Proyectos | `@Director de Proyectos` | Coordinación general | `agentes_y_skills/01_director_proyectos.md` | ACTIVO |
-| 2 | Secretario de Dirección | `@Secretario` | Coordinación general | `agentes_y_skills/02_secretario_direccion.md` | ACTIVO |
-| 3 | Director Académico General | `@Director Académico` | Todos | `agentes_y_skills/03_director_academico.md` | ACTIVO |
-| 4 | Director de Marketing General | `@Director Marketing` | Todos | `agentes_y_skills/04_director_marketing.md` | ACTIVO |
-| 5 | Gestor Académico INDES PRO TALENT | `@Gestor INDES El Salvador` | INDES PRO TALENT | `agentes_y_skills/05_gestor_indes.md` | ACTIVO |
-| 6 | Gestor Académico +Deporte Ecuador | `@Gestor Ecuador Level Up` | +Deporte Ecuador | `agentes_y_skills/06_gestor_ecuador.md` | ACTIVO |
-| 7 | Gestor Académico APF University | `@Gestor Académico APF` | APF University | `agentes_y_skills/07_gestor_academico_apf.md` | ACTIVO |
-| 8 | Creador de Contenido Formativo APF | `@Creador Formativo APF` | APF University | `agentes_y_skills/08_creador_formativo_apf.md` | ACTIVO |
-| 9 | Creador de Contenido RRSS APF | `@Creador RRSS APF` | APF University | `agentes_y_skills/09_creador_rrss_apf.md` | ACTIVO |
-| 10 | Editor de Vídeo RRSS APF | `@Editor Vídeo APF` | APF University | `agentes_y_skills/10_editor_video_apf.md` | ACTIVO |
-| 11 | Gestor Académico FIFA Sri Lanka | `@Gestor FIFA Sri Lanka` | FIFA Sri Lanka | `agentes_y_skills/11_gestor_fifa_sri_lanka.md` | ACTIVO |
+| 1 | Director de Proyectos | `@Director de Proyectos` | Coordinación general | `skills/01-director-proyectos/` | PENDIENTE DE CUESTIONARIO |
+| 2 | Secretario de Dirección | `@Secretario` | Coordinación general | `skills/02-secretario-direccion/` | PENDIENTE DE CUESTIONARIO |
+| 3 | Director Académico General | `@Director Académico` | Todos | `skills/03-director-academico/` | PENDIENTE DE CUESTIONARIO |
+| 4 | Director de Marketing General | `@Director Marketing` | Todos | `skills/04-director-marketing/` | PENDIENTE DE CUESTIONARIO |
+| 5 | Gestor Académico INDES PRO TALENT | `@Gestor INDES El Salvador` | INDES PRO TALENT | `skills/05-gestor-indes/` | PENDIENTE DE CUESTIONARIO |
+| 6 | Gestor Académico +Deporte Ecuador | `@Gestor Ecuador Level Up` | +Deporte Ecuador | `skills/06-gestor-ecuador-level-up/` | PENDIENTE DE CUESTIONARIO |
+| 7 | Gestor Académico APF University | `@Gestor Académico APF` | APF University | `skills/07-gestor-academico-apf/` | PENDIENTE DE CUESTIONARIO |
+| 8 | Creador de Contenido Formativo APF | `@Creador Formativo APF` | APF University | `skills/08-creador-formativo-apf/` | PENDIENTE DE CUESTIONARIO |
+| 9 | Creador de Contenido RRSS APF | `@Creador RRSS APF` | APF University | `skills/09-creador-rrss-apf/` | PENDIENTE DE CUESTIONARIO |
+| 10 | Editor de Vídeo RRSS APF | `@Editor Vídeo APF` | APF University | `skills/10-editor-video-apf/` | PENDIENTE DE CUESTIONARIO |
+| 11 | Gestor Académico FIFA Sri Lanka | `@Gestor FIFA Sri Lanka` | FIFA Sri Lanka | `skills/11-gestor-fifa-sri-lanka/` | PENDIENTE DE CUESTIONARIO |
 
-Nuevas skills: estado `PROPUESTA` hasta que Rudy, Kiko o Javier confirmen; entonces pasan a `ACTIVO`.
+Estados: `PROPUESTA` (skill nueva sin aprobar) → `PENDIENTE DE CUESTIONARIO` → `ACTIVA` (ficha completa).
 
 ## Proyectos
 | Proyecto | Estado | Agentes |
@@ -30,4 +30,7 @@ Nuevas skills: estado `PROPUESTA` hasta que Rudy, Kiko o Javier confirmen; enton
 ## Otros
 - Tablero gamificado: `TABLERO.md`
 - Borradores pendientes de revisión: `borradores/`
-- Plantillas: `plantillas/nueva_skill.md`, `plantillas/resumen_ceo.md`, `plantillas/estado_proyecto.md`
+- Plantillas: `plantillas/cuestionario_skill.md`, `plantillas/nueva_skill.md`, `plantillas/resumen_ceo.md`, `plantillas/estado_proyecto.md`
+- Correo: `correo/REGLAS_CORREO.md`
+- Ejemplo completo: `ejemplos/ejemplo_secretario_correo.md`
+- Mapa RPG: `web/index.html`

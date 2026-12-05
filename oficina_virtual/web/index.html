@@ -42,7 +42,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:0 m
 .zoom button{min-width:44px;background:#2a2238;border-radius:12px;font-size:20px;padding:4px 10px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;position:sticky;top:12px;box-shadow:0 10px 30px rgba(30,20,60,.12)}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;background:none;color:var(--soft);border-radius:0;border-bottom:3px solid transparent;padding:8px 6px}
+.tabs button{flex:1;font-size:14px;background:none;color:var(--soft);border-radius:0;border-bottom:3px solid transparent;padding:8px 6px}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--act)}
 .pane{padding:18px;display:grid;gap:14px;max-height:calc(100vh - 140px);overflow:auto}
 .pane[hidden]{display:none}
@@ -93,11 +93,13 @@ pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);borde
     <div class="tabs" role="tablist">
       <button role="tab" id="t-agent" aria-selected="true">Agente</button>
       <button role="tab" id="t-board" aria-selected="false">Tablero</button>
+      <button role="tab" id="t-mail" aria-selected="false">Correo</button>
       <button role="tab" id="t-log" aria-selected="false">Registro</button>
-      <button role="tab" id="t-ceo" aria-selected="false">Resumen CEO</button>
+      <button role="tab" id="t-ceo" aria-selected="false">CEO</button>
     </div>
     <div class="pane" id="p-agent"></div>
     <div class="pane" id="p-board" hidden></div>
+    <div class="pane" id="p-mail" hidden></div>
     <div class="pane" id="p-log" hidden></div>
     <div class="pane" id="p-ceo" hidden></div>
   </aside>
@@ -120,7 +122,7 @@ const BASE=[
  ['vid','Editor de Vídeo RRSS APF','Editor Vídeo','@Editor Vídeo APF','apf'],
  ['fifa','Gestor Académico FIFA Sri Lanka','Gestor FIFA','@Gestor FIFA Sri Lanka','fifa']];
 const SKIN=['#f3c9a2','#d9a07a','#a86f4c','#f6d6ba','#7a4a30','#e8b48a'],HAIR=['#2b1d14','#7a4320','#e0a63c','#1a1a24','#9a5a35','#4a3a8a'];
-const XPT=[['Módulo / sesión académica completa',50],['Clase de Membresía APF',40],['Informe ejecutivo para Javier',40],['Plan de estudios / cronograma',40],['Guion de vídeo viral',30],['Pack de copys RRSS',30],['Nueva skill aprobada',30],['Acta, agenda o reparto de tareas',15],['Desbloqueo de tarea atascada',15]];
+const XPT=[['Módulo / sesión académica completa',50],['Clase de Membresía APF',40],['Informe ejecutivo para Javier',40],['Plan de estudios / cronograma',40],['Guion de vídeo viral',30],['Pack de copys RRSS',30],['Nueva skill aprobada',30],['Acta, agenda o reparto de tareas',15],['Borrador de correo aprobado',15],['Desbloqueo de tarea atascada',15]];
 const LV=['Rookie','Especialista','Senior','Maestro ASM/APF'];
 const ST={mission:['En misión','#2fb36b'],meeting:['En sala de reuniones','#f2b632'],rest:['En descanso','#3c8ce7']};
 const BOSS=[{n:'Rudy',skin:'#f3c9a2',hair:'#2b1d14',shirt:'#2a2238'},{n:'Kiko',skin:'#d9a07a',hair:'#1a1a24',shirt:'#d4553a'},{n:'Javier',skin:'#f6d6ba',hair:'#9a9aa8',shirt:'#1d3f72'}];
@@ -141,8 +143,14 @@ MEET.forEach(m=>{m.door={x:m.x+m.w/2,y:208};m.cy=184;const cx=m.x+m.w/2,cy=m.y+9
 const LOC={rest:REST,mA:MEET[0],mB:MEET[1],dir:DIR};OFF.forEach(o=>LOC[o.id]=o);
 
 /* ---------- state ---------- */
+const MAILS=()=>[
+ {id:'m1',from:'Coordinación INDES',subj:'Calendario del módulo 3',snip:'Os paso la propuesta de fechas para las sesiones del módulo 3 y necesitamos confirmación.',proj:'indes',urg:'alta',resp:'Kiko',skill:'ind',acc:'Confirmar fechas de sesiones del módulo 3',fecha:'lunes',st:'nuevo'},
+ {id:'m2',from:'Javier Folque',subj:'¿Cómo va Ecuador?',snip:'Necesito saber en qué punto está el curso Level Up antes de la reunión con +Deporte.',proj:'ecu',urg:'alta',resp:'Kiko',skill:'ecu',acc:'Resumen de avance del curso Level Up para Javier',fecha:'hoy',st:'nuevo'},
+ {id:'m3',from:'Federación (Sri Lanka)',subj:'Revisión del cronograma formativo',snip:'Adjuntamos comentarios al cronograma; algunas sesiones coinciden con el calendario de competición.',proj:'fifa',urg:'media',resp:'Kiko',skill:'fifa',with:'dac',acc:'Revisar cronograma y proponer cambios',fecha:'viernes',st:'nuevo'},
+ {id:'m4',from:'Productora de vídeo',subj:'Formatos para la campaña del Máster',snip:'¿Qué formatos y duraciones queréis para Reels, TikTok y YouTube?',proj:'apf',urg:'media',resp:'Rudy',skill:'vid',with:'dmk',acc:'Definir formatos y duraciones por red',fecha:'jueves',st:'nuevo'},
+ {id:'m5',from:'Alumna de la Membresía',subj:'Propuesta de tema: lesión de isquiotibiales',snip:'Me encantaría una clase sobre readaptación de isquiotibiales en fútbol.',proj:'apf',urg:'baja',resp:'Rudy',skill:'cf',acc:'Valorar el tema para las clases de enero',fecha:'—',st:'nuevo'}];
 const fresh=sample=>{const ag=BASE.map((b,i)=>({id:b[0],name:b[1],short:b[2],alias:b[3],proj:b[4],xp:0,status:'rest',mission:'',loc:'rest',spot:i,off:'o'+i,skin:SKIN[i%6],hair:HAIR[(i*5)%6]}));
- const s={ag,meet:{mA:null,mB:null},log:[],user:'Rudy',sel:'cf',sample};
+ const s={ag,meet:{mA:null,mB:null},log:[],user:'Rudy',sel:'cf',sample,mail:MAILS()};
  if(sample){const g=id=>ag.find(a=>a.id===id);
   Object.assign(g('cf'),{xp:120,status:'mission',mission:'Proponer las 4 clases de diciembre de la Membresía',loc:'o7'});
   Object.assign(g('vid'),{xp:60,status:'mission',mission:'Guion de Reel de captación para el Máster',loc:'o9'});
@@ -153,7 +161,7 @@ const fresh=sample=>{const ag=BASE.map((b,i)=>({id:b[0],name:b[1],short:b[2],ali
   s.log=[{t:'04/12 09:10',m:'Rudy asignó a Creador Formativo: «Proponer las 4 clases de diciembre de la Membresía»'},{t:'04/12 09:25',m:'Kiko convocó reunión en Sala A: Dir. Marketing + Creador RRSS'},{t:'04/12 09:40',m:'Kiko validó «Acta, agenda o reparto de tareas» de Secretario (+15 XP)'}]}
  return s};
 let S0;try{S0=window.claude?.hot?.data?.ag?window.claude.hot.data:JSON.parse(localStorage.getItem('oficina-asm-v1'))}catch(e){}
-let ST8=S0&&S0.ag?S0:fresh(true);
+let ST8=S0&&S0.ag?S0:fresh(true);if(!ST8.mail)ST8.mail=MAILS();
 window.claude?.hot?.snapshot?.(()=>ST8);
 const save=()=>{try{localStorage.setItem('oficina-asm-v1',JSON.stringify(ST8))}catch(e){}};
 const A=id=>ST8.ag.find(a=>a.id===id);
@@ -240,7 +248,7 @@ function walk(a,toLoc){const from=LOC[a.loc],to=LOC[toLoc],rt=RT[a.id];
  const pts=[{x:from.door.x,y:from.door.y},{x:from.door.x,y:from.cy}];
  if(from.cy!==to.cy)pts.push({x:320,y:from.cy},{x:320,y:to.cy});
  pts.push({x:to.door.x,y:to.cy},{x:to.door.x,y:to.door.y},end);rt.path=pts}
-function update(dt){let moving=false;for(const id in RT){const r=RT[id];if(!r.path.length)continue;moving=true;let left=72*dt;
+function update(dt){let moving=false;for(const id in RT){const r=RT[id];if(!r.path.length)continue;moving=true;let left=95*dt;
  while(left>0&&r.path.length){const p=r.path[0],dx=p.x-r.x,dy=p.y-r.y,d=Math.hypot(dx,dy);
   if(Math.abs(dx)>Math.abs(dy))r.dir=dx>0?'right':'left';else if(d>0)r.dir=dy>0?'down':'up';
   if(d<=left){r.x=p.x;r.y=p.y;left-=d;r.path.shift();if(!r.path.length&&p.f)r.dir=p.f}else{r.x+=dx/d*left;r.y+=dy/d*left;left=0}}
@@ -275,7 +283,7 @@ function loop(t){const dt=Math.min(.05,(t-tPrev)/1000);tPrev=t;const moving=upda
 /* ---------- UI sync ---------- */
 function paint(){const n=k=>ST8.ag.filter(a=>a.status===k).length;
  $('chips').innerHTML=Object.keys(ST).map(k=>`<span class="chip"><span class="dot d-${k}"></span>${ST[k][0]} · ${n(k)}</span>`).join('');
- $('user').value=ST8.user;renderAgent();renderBoard();renderLog();save();dirty=1}
+ $('user').value=ST8.user;renderAgent();renderBoard();renderMail();renderLog();save();dirty=1}
 
 /* ---------- actions ---------- */
 const canRun=()=>ST8.user!=='Javier';
@@ -298,6 +306,7 @@ function renderAgent(){const a=A(ST8.sel),L=lvl(a.xp),into=a.xp%200,mx=L===4,oth
  $('p-agent').innerHTML=`<div class="who-card"><div class="av"><canvas id="avc" width="36" height="51"></canvas><i style="background:${ST[a.status][1]}"></i></div><div><h2>${esc(a.short)}</h2><div class="muted">${ST[a.status][0]} · ${esc(PROJ[a.proj].n)}</div><div class="muted">${esc(a.alias)}</div></div></div>
  ${a.mission?`<div class="box"><div class="muted">${a.status==='meeting'?'Tema de la reunión':'Misión actual'}</div><strong>${esc(a.mission)}</strong></div>`:''}
  <div><div class="row" style="justify-content:space-between"><strong>Nv.${L} ${LV[L-1]}</strong><span class="muted">${a.xp} XP${mx?'':` · faltan ${200-into} para Nv.${L+1}`}</span></div><div class="bar"><i style="width:${mx?100:into/2}%"></i></div></div>
+ <details class="box"><summary><strong>Ficha permanente:</strong> ${a.ficha?'completa':'pendiente de cuestionario'}</summary><p class="note">Al despertar sin ficha, la Skill presenta el cuestionario en vez de inventarse cómo trabajar:</p><ol class="note"><li>Misión, entregables y qué queda fuera</li><li>Proyectos y prioridad</li><li>De quién recibe, a quién delega, cuándo escala</li><li>Correos que vigila, borradores y eventos de estado/XP</li><li>Tono, idioma, plantillas y métricas</li></ol><button class="ghost" id="bfic" ${dis}>${a.ficha?'Marcar como pendiente':'Marcar cuestionario respondido'}</button></details>
  ${canRun()?'':'<p class="note">Javier supervisa: puede validar entregables y pedir el Resumen CEO. Las misiones las asignan Rudy y Kiko.</p>'}
  <div class="box"><h3>Asignar misión</h3><textarea id="mtxt" placeholder="Ej.: propón las 4 clases de este mes" ${dis}></textarea><div class="row"><button class="g" id="bmis" ${dis}>Enviar a su despacho</button><button class="b" id="brest" ${dis||(a.status==='rest'?'disabled':'')}>Mandar a descanso</button></div></div>
  <div class="box"><h3>Convocar reunión con ${esc(a.short)}</h3><div class="picks">${other.map(x=>`<label><input type="checkbox" value="${x.id}" ${dis}>${esc(x.short)}</label>`).join('')}</div><input id="mtema" placeholder="Tema de la reunión" ${dis}><button class="y" id="bmeet" ${dis}>Ir a la sala de reuniones</button></div>
@@ -306,7 +315,8 @@ function renderAgent(){const a=A(ST8.sel),L=lvl(a.xp),into=a.xp%200,mx=L===4,oth
  $('bmis').onclick=()=>{const t=$('mtxt').value.trim();if(!t){$('mtxt').focus();return}assign(a,t)};
  $('brest').onclick=()=>rest(a);
  $('bmeet').onclick=()=>{const ids=[...document.querySelectorAll('.picks input:checked')].map(i=>i.value);if(!ids.length){toast('Elige al menos otro agente');return}meet([a.id,...ids].slice(0,8),$('mtema').value.trim()||'Reunión de trabajo')};
- $('bxp').onclick=()=>validate(a,+$('xpk').value)}
+ $('bxp').onclick=()=>validate(a,+$('xpk').value);
+ $('bfic').onclick=()=>{a.ficha=!a.ficha;log(`${ST8.user} marcó la ficha de ${a.short} como ${a.ficha?'completa':'pendiente'}`);paint()}}
 function renderBoard(){const rows=ST8.ag.slice().sort((x,y)=>y.xp-x.xp);
  const ms=MEET.map(m=>{const x=ST8.meet[m.id];return `<div class="box"><h3>${m.name}</h3>${x?`<div><strong>${esc(x.tema)}</strong></div><div class="muted">${x.members.map(i=>esc(A(i).short)).join(' · ')}</div><button class="ghost" data-end="${m.id}" ${canRun()?'':'disabled'}>Terminar reunión</button>`:'<div class="muted">Libre</div>'}</div>`}).join('');
  $('p-board').innerHTML=`<table><thead><tr><th>Agente</th><th>Estado</th><th class="n">XP</th><th>Nivel</th></tr></thead><tbody>${rows.map(a=>`<tr data-id="${a.id}"><td>${esc(a.short)}</td><td><span class="dot d-${a.status}" title="${ST[a.status][0]}"></span></td><td class="n">${a.xp}</td><td>Nv.${lvl(a.xp)}</td></tr>`).join('')}</tbody></table>${ms}
@@ -315,14 +325,34 @@ function renderBoard(){const rows=ST8.ag.slice().sort((x,y)=>y.xp-x.xp);
  $('p-board').querySelectorAll('tbody tr[data-id]').forEach(r=>r.onclick=()=>{ST8.sel=r.dataset.id;tab('agent');paint()});
  $('p-board').querySelectorAll('[data-end]').forEach(x=>x.onclick=()=>endMeeting(x.dataset.end));
  $('r0').onclick=()=>{const u=ST8.user;ST8=fresh(false);ST8.user=u;initRT();paint()};$('r1').onclick=()=>{ST8=fresh(true);initRT();paint()}}
+const URG={alta:'#e8553a',media:'#f2b632',baja:'#3c8ce7'},MST={nuevo:'Nuevo',mision:'Misión creada',reunion:'Reunión convocada',borrador:'Borrador listo para aprobar',aprobado:'Borrador aprobado'};
+const FULL={Rudy:'Rudy Marques',Kiko:'Kiko González'};
+function draftOf(m){const sk=A(m.skill),body=m.urg==='alta'?`Lo estamos revisando y te confirmamos antes del ${m.fecha}.`:m.urg==='media'?`Lo vemos con el equipo y te enviamos nuestra propuesta antes del ${m.fecha}.`:'Lo tenemos en cuenta y te contamos qué decidimos.';
+ return `ESTADO: BORRADOR / LISTO PARA APROBAR (${m.resp})\nRedactado por: ${sk.short}\nPara: ${m.from}\nAsunto: RE: ${m.subj}\n\nHola,\n\nGracias por tu correo sobre «${m.subj}». ${body}\n\nUn saludo,\n${FULL[m.resp]||m.resp}`}
+function renderMail(){const L=ST8.mail,n=k=>L.filter(m=>m.urg===k&&m.st!=='aprobado').length,dis=canRun()?'':'disabled';
+ $('p-mail').innerHTML=`<p class="note">Bandeja de ejemplo con correos ficticios. Con el conector de Gmail, el Secretario la llenará solo con correos no leídos sin la etiqueta Oficina/Triado. Nada se envía.</p>
+ <div class="row">${['alta','media','baja'].map(k=>`<span class="chip"><span class="dot" style="background:${URG[k]}"></span>Urgencia ${k} · ${n(k)}</span>`).join('')}</div>
+ ${L.map(m=>{const sk=A(m.skill),w=m.with&&A(m.with);return `<div class="box"><div class="row" style="justify-content:space-between"><strong>${esc(m.subj)}</strong><span class="dot" style="background:${URG[m.urg]}" title="Urgencia ${m.urg}"></span></div>
+ <div class="muted">${esc(m.from)} · ${esc(PROJ[m.proj].n)} · fecha límite ${esc(m.fecha)}</div><div style="font-size:14px">${esc(m.snip)}</div>
+ <table><tbody><tr><td>Responsable</td><td>${esc(m.resp)}</td></tr><tr><td>Skill</td><td>${esc(sk.short)}${w?' + '+esc(w.short):''}</td></tr><tr><td>Acción</td><td>${esc(m.acc)}</td></tr><tr><td>Estado</td><td>${MST[m.st]}</td></tr></tbody></table>
+ <div class="row">${w?`<button class="y" data-mm="${m.id}" ${dis}>Reunión ${esc(sk.short)} + ${esc(w.short)}</button>`:`<button class="g" data-mi="${m.id}" ${dis}>Crear misión</button>`}<button class="ghost" data-md="${m.id}">${m.st==='borrador'||m.st==='aprobado'?'Ver borrador':'Preparar borrador'}</button>${m.st==='borrador'?`<button data-ma="${m.id}">Aprobar borrador</button>`:''}</div>
+ ${m.show?`<pre>${esc(draftOf(m))}</pre><button class="ghost" data-mc="${m.id}">Copiar borrador</button>`:''}</div>`}).join('')}
+ <button class="ghost" id="mreset">Restaurar bandeja de ejemplo</button>`;
+ const M=id=>L.find(m=>m.id===id),q=(s,f)=>$('p-mail').querySelectorAll(s).forEach(b=>b.onclick=()=>f(M(Object.values(b.dataset)[0])));
+ q('[data-mi]',m=>{m.st='mision';assign(A(m.skill),m.acc);log(`Correo → misión para ${A(m.skill).short}: «${m.subj}»`);paint()});
+ q('[data-mm]',m=>{m.st='reunion';meet([m.skill,m.with],m.subj);paint()});
+ q('[data-md]',m=>{if(m.st!=='borrador'&&m.st!=='aprobado'){m.st='borrador';log(`${A(m.skill).short} preparó borrador para «${m.subj}» (pendiente de ${m.resp})`)}m.show=!m.show;paint()});
+ q('[data-ma]',m=>{m.st='aprobado';m.show=false;validate(A(m.skill),XPT.findIndex(x=>x[0]==='Borrador de correo aprobado'));toast('Aprobado. No se ha enviado: cópialo a Gmail o envíalo tú.')});
+ q('[data-mc]',m=>navigator.clipboard.writeText(draftOf(m)).then(()=>toast('Borrador copiado'),()=>toast('No se pudo copiar; selecciona el texto')));
+ $('mreset').onclick=()=>{ST8.mail=MAILS();paint()}}
 function renderLog(){$('p-log').innerHTML=ST8.log.length?`<ul class="log">${ST8.log.map(l=>`<li><time>${esc(l.t)}</time>${esc(l.m)}</li>`).join('')}</ul>`:'<p class="muted">Aún no hay actividad.</p>'}
 function ceo(){const by=k=>ST8.ag.filter(a=>a.status===k),pr=Object.keys(PROJ).filter(k=>k!=='coord'),busy=MEET.filter(m=>ST8.meet[m.id]);
  const lines=['ESTADO: BORRADOR / PENDIENTE DE REVISIÓN (Rudy/Kiko antes de enviar a Javier)','',`Parte ejecutivo · ${new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}`,'Para: Javier Folque · De: Rudy Marques y Kiko González','',
- `Oficina: ${by('mission').length} en misión, ${by('meeting').length} en reunión, ${by('rest').length} en descanso.`,'','Misiones en curso:',...(by('mission').length?by('mission').map(a=>`- ${a.short}: ${a.mission}`):['- Ninguna']),'','Reuniones:',...(busy.length?busy.map(m=>`- ${ST8.meet[m.id].tema} (${ST8.meet[m.id].members.map(i=>A(i).short).join(', ')})`):['- Ninguna']),'','Por proyecto:',...pr.map(k=>{const xs=ST8.ag.filter(a=>a.proj===k&&a.status!=='rest');return `- ${PROJ[k].n}: ${xs.length?[...new Set(xs.map(a=>a.mission))].join('; '):'sin actividad registrada'}`}),'','Últimas validaciones:',...(ST8.log.filter(l=>l.m.includes('validó')).slice(0,5).map(l=>`- ${l.m}`)),'','Decisiones que necesitamos de Javier:','- (completar por Rudy/Kiko)'];
+ `Oficina: ${by('mission').length} en misión, ${by('meeting').length} en reunión, ${by('rest').length} en descanso.`,'','Misiones en curso:',...(by('mission').length?by('mission').map(a=>`- ${a.short}: ${a.mission}`):['- Ninguna']),'','Reuniones:',...(busy.length?busy.map(m=>`- ${ST8.meet[m.id].tema} (${ST8.meet[m.id].members.map(i=>A(i).short).join(', ')})`):['- Ninguna']),'','Por proyecto:',...pr.map(k=>{const xs=ST8.ag.filter(a=>a.proj===k&&a.status!=='rest');return `- ${PROJ[k].n}: ${xs.length?[...new Set(xs.map(a=>a.mission))].join('; '):'sin actividad registrada'}`}),'','Últimas validaciones:',...(ST8.log.filter(l=>l.m.includes('validó')).slice(0,5).map(l=>`- ${l.m}`)),'','Correo pendiente:',...(ST8.mail.filter(m=>m.st!=='aprobado'&&m.urg!=='baja').map(m=>`- [${m.urg}] ${m.subj} (${m.from}) → ${A(m.skill).short}, ${m.fecha}`)),'','Decisiones que necesitamos de Javier:','- (completar por Rudy/Kiko)'];
  $('p-ceo').innerHTML=`<p class="note">Se genera a partir del estado de la oficina. Es un borrador: no se envía a nadie.</p><pre id="ceotxt">${esc(lines.join('\n'))}</pre><button id="bcopy">Copiar texto</button>`;
  $('bcopy').onclick=()=>navigator.clipboard.writeText(lines.join('\n')).then(()=>toast('Copiado'),()=>toast('No se pudo copiar; selecciona el texto'))}
-function tab(k){['agent','board','log','ceo'].forEach(x=>{$('t-'+x).setAttribute('aria-selected',x===k);$('p-'+x).hidden=x!==k});if(k==='ceo')ceo()}
-['agent','board','log','ceo'].forEach(k=>$('t-'+k).onclick=()=>tab(k));
+function tab(k){['agent','board','mail','log','ceo'].forEach(x=>{$('t-'+x).setAttribute('aria-selected',x===k);$('p-'+x).hidden=x!==k});if(k==='ceo')ceo()}
+['agent','board','mail','log','ceo'].forEach(k=>$('t-'+k).onclick=()=>tab(k));
 
 /* ---------- map input: click, hover, drag to pan, zoom ---------- */
 const wrap=$('wrap');
