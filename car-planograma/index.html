@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CAR El Salvador · Planograma Arquitectónico Interactivo</title>
+<!--
+  Planograma Arquitectónico Interactivo
+  Centro de Alto Rendimiento (CAR) de El Salvador · Presupuesto: $8,000,000 USD
+
+  Archivo único: HTML5 + Tailwind CSS (CDN) + Lucide Icons (CDN) + SVG generado con JavaScript puro.
+  Estructura del código:
+    1. DATOS          → bloques presupuestarios, zonas (superficie, presupuesto, desglose, equipamiento, justificación)
+    2. PRIMITIVAS SVG → helpers de dibujo (campos reglamentarios, árboles, mobiliario, hotspots)
+    3. VISTAS         → Vista General Exterior · Planta Baja · Planta Alta
+    4. INTERACCIÓN    → hotspots, panel lateral, tooltip, barra financiera, simulador de flujo del jugador
+  Escala de los terrenos en la vista exterior: 1 m = 4 px. Las plantas interiores se dibujan a escala ampliada.
+-->
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  :root { --navy:#0b1f4d; --electric:#2563eb; --turf:#3f9b47; --concrete:#e9e6df; --wood:#c48b55; }
+  body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+
+  /* ---------- Hotspots ---------- */
+  .hotspot { cursor: pointer; transition: opacity .3s ease; }
+  .hotspot .hs-hit { fill: #2563eb; fill-opacity: 0; stroke: #2563eb; stroke-opacity: 0; stroke-width: 3; transition: all .2s ease; }
+  .hotspot:hover .hs-hit { fill-opacity: .14; stroke-opacity: .9; }
+  .hotspot.active .hs-hit { fill-opacity: .18; stroke-opacity: 1; stroke-width: 4; stroke-dasharray: 10 5; animation: march 1s linear infinite; }
+  .hotspot.flow-on .hs-hit { fill: #f59e0b; stroke: #f59e0b; fill-opacity: .22; stroke-opacity: 1; stroke-width: 4; }
+  @keyframes march { to { stroke-dashoffset: -30; } }
+
+  /* Foco por bloque presupuestario (al pasar sobre la barra financiera) */
+  svg[data-focus="A"] .hotspot:not([data-block="A"]),
+  svg[data-focus="B"] .hotspot:not([data-block="B"]),
+  svg[data-focus="C"] .hotspot:not([data-block="C"]) { opacity: .28; }
+
+  /* Vistas */
+  .view { transition: opacity .45s ease; }
+  .view.hidden-view { opacity: 0; pointer-events: none; }
+
+  .view-btn.on { background: #fff; color: var(--navy); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .seg { transition: filter .2s, transform .2s; }
+  .seg:hover { filter: brightness(1.12); }
+
+  /* Flujo del jugador */
+  .flow-path { fill: none; stroke: #f59e0b; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; filter: url(#glow); }
+  .flow-path.done { stroke: #fbbf24; stroke-opacity: .55; stroke-width: 4; }
+  .flow-runner { fill: #fff; stroke: #f59e0b; stroke-width: 4; filter: url(#glow); }
+  #panel::-webkit-scrollbar { width: 8px; } #panel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  .fade-in { animation: fadeIn .35s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+<!-- ================= CABECERA ================= -->
+<header class="bg-[#0b1f4d] text-white px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-3 shadow-lg z-20">
+  <div class="flex items-center gap-3 mr-auto">
+    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-800 grid place-items-center ring-2 ring-white/20">
+      <i data-lucide="trophy" class="w-5 h-5"></i>
+    </div>
+    <div>
+      <h1 class="text-base md:text-lg font-bold tracking-tight leading-tight">CAR El Salvador · Planograma Arquitectónico</h1>
+      <p class="text-[11px] text-blue-200 mono tracking-wide">CENTRO DE ALTO RENDIMIENTO DE FÚTBOL · MASTERPLAN INTERACTIVO · PRESUPUESTO $8,000,000 USD</p>
+    </div>
+  </div>
+  <nav class="flex bg-white/10 rounded-xl p-1 gap-1 text-sm" id="viewNav">
+    <button class="view-btn on px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition" data-view="ext"><i data-lucide="map" class="w-4 h-4"></i>Vista General Exterior</button>
+    <button class="view-btn px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition" data-view="pb"><i data-lucide="dumbbell" class="w-4 h-4"></i>Planta Baja</button>
+    <button class="view-btn px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition" data-view="pa"><i data-lucide="bed-double" class="w-4 h-4"></i>Planta Alta</button>
+  </nav>
+  <button id="flowBtn" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-semibold text-sm flex items-center gap-2 transition shadow">
+    <i data-lucide="route" class="w-4 h-4"></i><span>Simular flujo del jugador</span>
+  </button>
+</header>
+
+<!-- ================= BARRA FINANCIERA ================= -->
+<section class="bg-white border-b border-slate-200 px-5 py-2.5 z-10">
+  <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+    <div class="flex items-center gap-2 text-sm">
+      <i data-lucide="wallet" class="w-4 h-4 text-blue-700"></i>
+      <span class="text-slate-500">Inversión total</span>
+      <span id="totalLabel" class="font-bold text-slate-900 mono text-base"></span>
+      <span id="checkLabel" class="text-[11px] px-2 py-0.5 rounded-full font-semibold"></span>
+    </div>
+    <div class="flex-1 min-w-[320px]">
+      <div id="finBar" class="flex h-7 rounded-lg overflow-hidden ring-1 ring-slate-200"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CONTENIDO ================= -->
+<main class="flex-1 flex min-h-0">
+  <div class="flex-1 relative min-w-0 bg-[#f3f1ec]">
+    <svg id="plan" viewBox="0 0 1300 860" preserveAspectRatio="xMidYMid meet" class="w-full h-full select-none"></svg>
+
+    <!-- Título de la vista -->
+    <div class="absolute top-3 left-3 bg-white/90 backdrop-blur rounded-xl shadow px-4 py-2 pointer-events-none">
+      <div id="viewTitle" class="font-bold text-slate-900 text-sm"></div>
+      <div id="viewSub" class="text-[11px] text-slate-500 mono"></div>
+    </div>
+    <!-- Leyenda -->
+    <div class="absolute bottom-3 left-3 bg-white/90 backdrop-blur rounded-xl shadow px-3 py-2 text-[11px] flex flex-wrap gap-x-4 gap-y-1 max-w-[70%]">
+      <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-green-600"></span>A · Terrenos de juego</span>
+      <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-600"></span>B · Planta Baja</span>
+      <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-700"></span>C · Planta Alta + Cubierta</span>
+      <span class="text-slate-500 flex items-center gap-1"><i data-lucide="mouse-pointer-click" class="w-3 h-3"></i>Pasa el ratón para previsualizar · clic para fijar</span>
+    </div>
+  </div>
+
+  <aside id="panel" class="w-[400px] max-w-[45vw] bg-white border-l border-slate-200 overflow-y-auto shadow-xl z-10"></aside>
+</main>
+
+<div id="tip" class="fixed z-50 pointer-events-none hidden bg-slate-900/95 text-white text-xs rounded-lg px-3 py-2 shadow-xl"></div>
+
+<script>
+/* =====================================================================
+   1. DATOS DEL PROYECTO
+   ===================================================================== */
+const TOTAL_BUDGET = 8000000;
+
+const BLOCKS = {
+  A: { name: 'Zona Exterior · Terrenos de Juego', short: 'Terrenos de juego', color: '#16a34a', budget: 2600000 },
+  B: { name: 'Planta Baja · Rendimiento, Salud y Nutrición', short: 'Planta Baja', color: '#2563eb', budget: 3050000 },
+  C: { name: 'Planta Alta · Residencia y Formación', short: 'Planta Alta + Cubierta', color: '#b45309', budget: 2350000 },
+};
+
+/* Cada zona: número de plano, bloque, superficie, presupuesto, desglose (suma = presupuesto),
+   equipamiento y justificación funcional. */
+const ZONES = {
+  campo1: {
+    n: 1, block: 'A', icon: 'goal', name: 'Campo 1 · F11 Césped Natural Híbrido',
+    area: '7,140 m² de juego (105 × 68 m) · 8,214 m² con bandas',
+    budget: 950000,
+    cost: [['Movimiento de tierras y sub-base drenante', 260000], ['Sistema híbrido (césped natural + 5 % fibra sintética)', 330000], ['Drenaje pluvial perimetral + riego automatizado', 140000], ['4 torres de iluminación LED (500 lux, apto TV)', 170000], ['Banquillos técnicos, porterías y cerramiento', 50000]],
+    equip: ['Césped híbrido estabilizado (cosido de fibras) apto para competición', 'Canal perimetral de drenaje con sumideros y conexión al depósito pluvial', '4 torres LED de 25 m con control por zonas y modo entrenamiento', '2 banquillos técnicos de 14 plazas + área de 4º árbitro', 'Riego emergente con sensores de humedad'],
+    why: 'Es el campo principal de partido y de sesiones de máxima intensidad. Se sitúa al norte de la Grada Central y frente al ala este del edificio, de modo que el túnel desde los vestuarios desemboca directamente en él. El sistema híbrido soporta el uso intensivo de la temporada de lluvias tropical gracias al drenaje perimetral.',
+  },
+  campo2: {
+    n: 2, block: 'A', icon: 'goal', name: 'Campo 2 · F11 Césped Artificial FIFA Quality Pro',
+    area: '7,140 m² de juego (105 × 68 m) · 8,214 m² con bandas',
+    budget: 720000,
+    cost: [['Base de grava y drenaje horizontal', 210000], ['Césped artificial FIFA Quality Pro + relleno orgánico corcho/coco', 330000], ['Iluminación LED (4 torres)', 150000], ['Porterías, banquillos y redes de protección', 30000]],
+    equip: ['Moqueta de 60 mm certificada FIFA Quality Pro', 'Relleno orgánico de corcho y fibra de coco (sin caucho SBR) que reduce la temperatura de superficie', 'Capa elástica (e-layer) para absorción de impactos', '4 torres LED de 20 m', 'Riego de refresco por cañones'],
+    why: 'Garantiza volumen de entrenamiento todos los días del año, incluso con lluvias intensas, y protege el césped híbrido del Campo 1. Comparte la Grada Central, lo que permite filmar ambos campos desde la torre de videoanálisis.',
+  },
+  campo3: {
+    n: 3, block: 'A', icon: 'target', name: 'Campo 3 · F7 / Área Técnica + Porteros y Fútbol-Tenis',
+    area: '2,400 m² F7 (60 × 40 m) + 900 m² de área técnica anexa',
+    budget: 330000,
+    cost: [['Base y césped artificial F7', 170000], ['Zona específica de porteros (muro de rebote, foso de caídas)', 70000], ['Pista de fútbol-tenis', 40000], ['Iluminación LED', 50000]],
+    equip: ['Campo F7 con porterías abatibles para trabajo por estaciones', 'Zona de porteros con muro de rebote, foso de arena y máquina lanzabalones', 'Pista de fútbol-tenis con red regulable', 'Mini-vallas, escaleras de coordinación y almacén exterior'],
+    why: 'Espacio de tareas técnicas, rondos y tecnificación de cantera que libera a los campos F11. La zona de porteros queda junto al campo, lejos de los tránsitos peatonales por seguridad (balones de alta velocidad).',
+  },
+  grada: {
+    n: 4, block: 'A', icon: 'armchair', name: 'Grada Central Cubierta + Torre de Videoanálisis',
+    area: '≈ 900 m² · 500 espectadores',
+    budget: 600000,
+    cost: [['Estructura de grada y cubierta metálica', 380000], ['500 asientos individuales', 60000], ['Torre central + cámaras 4K de videoanálisis táctico', 110000], ['Aseos, accesos y plazas PMR', 50000]],
+    equip: ['Cubierta ligera con voladizo de 8 m (sombra y protección de lluvia)', '500 asientos + 6 plazas PMR', 'Torre central de 12 m con 2 cámaras panorámicas 4K y 1 PTZ', 'Fibra óptica directa al auditorio táctico de la Planta Alta'],
+    why: 'Ubicada entre el Campo 1 y el Campo 2, una sola torre filma ambos terrenos. La señal llega en tiempo real al auditorio de videoanálisis para la retroalimentación inmediata tras la sesión.',
+  },
+  gym: {
+    n: 5, block: 'B', icon: 'dumbbell', name: 'Gimnasio de Alto Rendimiento',
+    area: '450 m²',
+    budget: 900000,
+    cost: [['Obra civil y pavimento técnico de caucho', 330000], ['6 racks olímpicos + plataformas de halterofilia', 150000], ['Máquinas isoinerciales + cardio', 120000], ['Carril de sprint de 30 m (césped sintético) + fotocélulas', 70000], ['Tecnología (plataformas de fuerza, encoders VBT)', 130000], ['Climatización y ventanales hacia los campos', 100000]],
+    equip: ['6 racks olímpicos con plataforma de madera integrada', '2 plataformas de halterofilia con discos bumper', '4 máquinas isoinerciales (yo-yo squat, cónicas)', 'Carril interior de césped sintético de 30 m para sprints y readaptación', 'Plataformas de fuerza y encoders lineales (VBT)', 'Fachada acristalada orientada a los campos'],
+    why: 'Ocupa la esquina noreste, con ventanales directos hacia los campos: el preparador ve la sesión de campo y el jugador pasa de la activación al césped en segundos. Queda junto a los vestuarios y lejos de la residencia (ruido e impactos).',
+  },
+  hidro: {
+    n: 6, block: 'B', icon: 'waves', name: 'Zona de Hidroterapia / Aguas',
+    area: '150 m²',
+    budget: 520000,
+    cost: [['Vasos de hormigón impermeabilizados', 180000], ['2 piletas de crioterapia (8–12 °C) + equipos de frío', 120000], ['Pileta de contraste caliente + jacuzzi', 110000], ['Duchas bitérmicas + tratamiento de agua', 110000]],
+    equip: ['2 piletas de crioterapia (agua fría 8–12 °C)', '1 pileta de contraste térmico (36–38 °C)', 'Jacuzzi de recuperación', 'Zona de duchas bitérmicas', 'Pavimento antideslizante clase 3'],
+    why: 'Se sitúa al regreso del túnel de campos y pegada a Fisioterapia: el jugador entra directamente en recuperación sin cruzar zonas secas. Concentrar las instalaciones húmedas en planta baja simplifica la impermeabilización y el mantenimiento.',
+  },
+  fisio: {
+    n: 7, block: 'B', icon: 'stethoscope', name: 'Fisioterapia y Medicina Deportiva',
+    area: '200 m²',
+    budget: 480000,
+    cost: [['Obra y acabados clínicos', 170000], ['6 camillas eléctricas + electroterapia', 90000], ['Ecógrafo + área de readaptación', 130000], ['Despacho médico y equipamiento de urgencia', 90000]],
+    equip: ['6 camillas eléctricas de tratamiento', 'Ecógrafo musculoesquelético', 'Área de readaptación con suelo técnico', 'Despacho médico con camilla de exploración', 'Desfibrilador y botiquín de urgencias de campo'],
+    why: 'Contigua a la Sala de Aguas y conectada con el túnel de campos para la evacuación rápida de lesionados. El área de readaptación aprovecha el carril de sprint del gimnasio cercano para la vuelta progresiva a la carga.',
+  },
+  vest: {
+    n: 8, block: 'B', icon: 'shirt', name: 'Vestuarios y Utilería',
+    area: '300 m²',
+    budget: 550000,
+    cost: [['Obra y acabados', 280000], ['Taquillas individuales ventiladas', 90000], ['Lavandería industrial', 110000], ['Almacén de material y utilería', 70000]],
+    equip: ['2 vestuarios principales con taquillas individuales ventiladas', '2 vestuarios juveniles / árbitros', 'Lavandería industrial (lavadoras de 25 kg + secadoras)', 'Almacén de material con acceso de carga', 'Túnel directo a los campos'],
+    why: 'Es la bisagra entre el edificio y los campos: el túnel en su extremo este sale al Campo 1. La utilería y la lavandería quedan junto al núcleo de servicio para que la ropa limpia vuelva sin cruzar zonas de deportistas.',
+  },
+  comedor: {
+    n: 9, block: 'B', icon: 'utensils', name: 'Comedor y Cocina Industrial',
+    area: '350 m²',
+    budget: 600000,
+    cost: [['Obra y acabados', 230000], ['Cocina industrial completa', 250000], ['Barra de hidratación / suplementación', 50000], ['Mobiliario buffet (70 pax) + despacho de nutrición', 70000]],
+    equip: ['Salón buffet para 70 personas', 'Cocina industrial con línea caliente/fría y cámaras', 'Barra de hidratación y suplementación personalizada', 'Despacho de nutrición con báscula de bioimpedancia'],
+    why: 'Queda junto al núcleo vertical: el jugador baja de la residencia directo a desayunar. La cocina tiene acceso de servicio independiente desde el parking oeste, sin cruzar los flujos deportivos.',
+  },
+  resid: {
+    n: 10, block: 'C', icon: 'bed-double', name: 'Residencia de Deportistas',
+    area: '1,100 m²',
+    budget: 1450000,
+    cost: [['Estructura y obra de la residencia', 820000], ['32 habitaciones equipadas (madera, A/C, baño)', 380000], ['Sala común de descanso y estudio', 90000], ['Terraza con vistas a los campos', 160000]],
+    equip: ['28 habitaciones dobles (56 plazas)', '4 habitaciones individuales para cuerpo técnico', 'Sala común de descanso y sala de estudio', 'Terraza de madera con vistas a los campos', 'Control de iluminación circadiana y oscurecimiento total'],
+    why: 'En planta alta, lejos del ruido del gimnasio y de la cocina, para proteger el descanso. El ala oeste da al patio tropical (ventilación cruzada) y la terraza este mira a los campos. El núcleo vertical conecta con el comedor en menos de 1 minuto.',
+  },
+  aulas: {
+    n: 11, block: 'C', icon: 'presentation', name: 'Aulas y Videoanálisis',
+    area: '200 m²',
+    budget: 320000,
+    cost: [['Obra y tratamiento acústico', 140000], ['Pantalla LED gigante + sistema de videoanálisis', 110000], ['40 butacas + mobiliario de aulas', 70000]],
+    equip: ['Auditorio táctico para 40 personas', 'Pantalla LED de 5 m con telestración en directo', '2 aulas modulares de formación para entrenadores (tabiques móviles)', 'Enlace de fibra con la torre de cámaras de la grada'],
+    why: 'Encima del gimnasio y frente a los campos: entre la sesión y la charla táctica hay un trayecto mínimo. Junto a la residencia, también facilita la formación académica de los juveniles.',
+  },
+  ofic: {
+    n: 12, block: 'C', icon: 'briefcase', name: 'Oficinas Técnicas y Sala de Prensa',
+    area: '150 m²',
+    budget: 230000,
+    cost: [['Obra y acabados', 120000], ['Equipamiento GPS / datos + servidores', 70000], ['Sala de prensa y zona mixta', 40000]],
+    equip: ['Dirección deportiva', 'Ciencias del deporte', 'Laboratorio de análisis de datos GPS', 'Sala de prensa (30 plazas) y zona mixta con photocall'],
+    why: 'Cierra el ala este sobre Fisioterapia: el cuerpo técnico supervisa los campos y los datos médicos están a una planta. La prensa sube por el núcleo vertical sin entrar en la residencia.',
+  },
+  cubierta: {
+    n: 13, block: 'C', icon: 'sun', name: 'Cubierta Sostenible + Parking y Accesos',
+    area: '≈ 1,600 m² de cubierta · 60 plazas de parking',
+    budget: 350000,
+    cost: [['Paneles solares (~180 kWp)', 230000], ['Inversores y monitorización energética', 40000], ['Parking de 60 plazas, accesos e iluminación', 80000]],
+    equip: ['≈ 420 módulos fotovoltaicos monocristalinos', 'Inversores con monitorización en tiempo real', 'Climatización de alta eficiencia alimentada por energía solar', 'Parking de 60 plazas + 2 de autobús + plazas PMR', 'Accesos peatonales sombreados'],
+    why: 'El sol de El Salvador (más de 5 kWh/m²/día) hace muy rentable la cubierta fotovoltaica: cubre buena parte de la demanda de aire acondicionado. El parking al oeste separa el tráfico rodado de los campos y alimenta el hall de acceso.',
+  },
+};
+
+/* Comprobación de integridad presupuestaria */
+(function validateBudget() {
+  let total = 0;
+  for (const [id, z] of Object.entries(ZONES)) {
+    const s = z.cost.reduce((a, c) => a + c[1], 0);
+    console.assert(s === z.budget, `Desglose de ${id} no cuadra: ${s} ≠ ${z.budget}`);
+    total += z.budget;
+  }
+  for (const [k, b] of Object.entries(BLOCKS)) {
+    const s = Object.values(ZONES).filter(z => z.block === k).reduce((a, z) => a + z.budget, 0);
+    console.assert(s === b.budget, `Bloque ${k} no cuadra: ${s} ≠ ${b.budget}`);
+  }
+  console.assert(total === TOTAL_BUDGET, `Total ${total} ≠ ${TOTAL_BUDGET}`);
+})();
+
+const fmt = n => '$' + n.toLocaleString('en-US');
+const pct = n => (n / TOTAL_BUDGET * 100).toFixed(2) + ' %';
+
+/* =====================================================================
+   2. PRIMITIVAS SVG
+   ===================================================================== */
+/* PRNG determinista para que la vegetación sea estable entre renders */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const R = (x, y, w, h, a = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${a}/>`;
+const T = (x, y, s, a = '') => `<text x="${x}" y="${y}" ${a}>${s}</text>`;
+
+/* Definiciones: degradados, patrones y filtros */
+function defs() {
+  return `<defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="10" dy="14" stdDeviation="8" flood-color="#1f2937" flood-opacity=".35"/></filter>
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="3" dy="4" stdDeviation="3" flood-color="#0f172a" flood-opacity=".25"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="gTree0"><stop offset="0" stop-color="#6fbf5a"/><stop offset=".7" stop-color="#2f7d32"/><stop offset="1" stop-color="#1f5e25"/></radialGradient>
+    <radialGradient id="gTree1"><stop offset="0" stop-color="#8fcf5f"/><stop offset=".7" stop-color="#3d8f35"/><stop offset="1" stop-color="#28652a"/></radialGradient>
+    <radialGradient id="gTree2"><stop offset="0" stop-color="#5dbb7a"/><stop offset=".7" stop-color="#23784a"/><stop offset="1" stop-color="#155a36"/></radialGradient>
+    <radialGradient id="gLight"><stop offset="0" stop-color="#fef9c3" stop-opacity=".95"/><stop offset="1" stop-color="#fde68a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gWarm" cx=".3" cy=".2" r="1"><stop offset="0" stop-color="#fff7e0" stop-opacity=".55"/><stop offset="1" stop-color="#fff7e0" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gPV" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset=".5" stop-color="#2b4fb5"/><stop offset="1" stop-color="#172f6e"/></linearGradient>
+    <linearGradient id="gRoofGrada" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0b1f4d"/></linearGradient>
+    <linearGradient id="gWater" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5f3fc"/><stop offset="1" stop-color="#22b8d6"/></linearGradient>
+    <linearGradient id="gHot" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fecaca"/><stop offset="1" stop-color="#f97316"/></linearGradient>
+    <pattern id="pCork" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".9" fill="#a47148" opacity=".55"/><circle cx="4.5" cy="4" r=".7" fill="#c49a6c" opacity=".5"/></pattern>
+    <pattern id="pPVcells" width="12" height="20" patternUnits="userSpaceOnUse"><rect width="12" height="20" fill="url(#gPV)"/><path d="M12 0V20M0 10H12" stroke="#93c5fd" stroke-opacity=".35" stroke-width=".8"/></pattern>
+    <pattern id="pGrid" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#f7f6f2"/><path d="M20 0H0V20" fill="none" stroke="#e3e0d8" stroke-width="1"/></pattern>
+    <pattern id="pGridBig" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#pGrid)"/><path d="M100 0H0V100" fill="none" stroke="#d6d2c7" stroke-width="1.2"/></pattern>
+    <pattern id="pWood" width="40" height="10" patternUnits="userSpaceOnUse"><rect width="40" height="10" fill="#e3c193"/><path d="M0 10H40M18 0V10" stroke="#c89c66" stroke-width=".8"/></pattern>
+    <pattern id="pDeck" width="8" height="40" patternUnits="userSpaceOnUse"><rect width="8" height="40" fill="#b9814a"/><path d="M8 0V40" stroke="#8f5f32" stroke-width="1"/></pattern>
+    <pattern id="pTile" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e8f6fa"/><path d="M10 0H0V10" fill="none" stroke="#c7e3ea" stroke-width=".8"/></pattern>
+    <pattern id="pRubber" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#3d4551"/><circle cx="2" cy="2" r=".6" fill="#5b6472"/></pattern>
+    <pattern id="pAsphalt" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#5b6068"/><circle cx="3" cy="5" r=".6" fill="#6f747c"/></pattern>
+    <pattern id="pStair" width="10" height="8" patternUnits="userSpaceOnUse"><rect width="10" height="8" fill="#e5e2da"/><path d="M0 8H10" stroke="#9ca3af" stroke-width="1"/></pattern>
+  </defs>`;
+}
+
+/* Árbol tropical de copa redonda */
+function tree(x, y, r, k = 0) {
+  return `<ellipse cx="${x + r * .45}" cy="${y + r * .55}" rx="${r}" ry="${r * .85}" fill="#14301a" opacity=".22"/>
+          <circle cx="${x}" cy="${y}" r="${r}" fill="url(#gTree${k % 3})"/>
+          <circle cx="${x - r * .3}" cy="${y - r * .3}" r="${r * .35}" fill="#a3d977" opacity=".25"/>`;
+}
+/* Palmera vista en planta */
+function palm(x, y, r, rot = 0) {
+  let p = `<ellipse cx="${x + r * .5}" cy="${y + r * .6}" rx="${r * .9}" ry="${r * .8}" fill="#14301a" opacity=".18"/>`;
+  for (let i = 0; i < 8; i++) {
+    const a = rot + i / 8 * Math.PI * 2;
+    p += `<path d="M${x},${y} Q${x + Math.cos(a + .35) * r * .6},${y + Math.sin(a + .35) * r * .6} ${x + Math.cos(a) * r},${y + Math.sin(a) * r}" stroke="${i % 2 ? '#3f8f3a' : '#2f7a33'}" stroke-width="${r * .26}" stroke-linecap="round" fill="none"/>`;
+  }
+  return p + `<circle cx="${x}" cy="${y}" r="${r * .16}" fill="#7a5a32"/>`;
+}
+/* Vegetación en una banda rectangular */
+function vegetationBand(x, y, w, h, n, seed) {
+  const r = rng(seed); let s = '';
+  for (let i = 0; i < n; i++) {
+    const px = x + r() * w, py = y + r() * h;
+    s += r() < .3 ? palm(px, py, 9 + r() * 6, r() * 6) : tree(px, py, 8 + r() * 9, i);
+  }
+  return s;
+}
+
+/* Círculo con número del espacio (marca de planograma) */
+const badge = (x, y, n, c = '#0b1f4d') => `<g filter="url(#softShadow)"><circle cx="${x}" cy="${y}" r="12" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${n}</text></g>`;
+/* Etiqueta de sala */
+const label = (x, y, t, sub = '', c = '#0f172a', anchor = 'middle') =>
+  `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="13" font-weight="700" fill="${c}" letter-spacing=".3">${t}</text>` +
+  (sub ? `<text x="${x}" y="${y + 14}" text-anchor="${anchor}" font-size="10" fill="${c}" opacity=".7" class="mono">${sub}</text>` : '');
+
+/* Hotspot: envuelve el contenido dibujado y añade áreas de impacto (hit) */
+function hotspot(id, content, hits) {
+  const z = ZONES[id];
+  const h = hits.map(([x, y, w, hh, rx = 4]) => `<rect class="hs-hit" x="${x}" y="${y}" width="${w}" height="${hh}" rx="${rx}"/>`).join('');
+  return `<g class="hotspot" data-zone="${id}" data-block="${z.block}">${content}${h}</g>`;
+}
+
+/* ---------- Campo de fútbol reglamentario (orientación horizontal) ---------- */
+function pitch(x, y, w, h, kind) {
+  const f7 = kind === 'f7';
+  const L = f7 ? 60 : 105, s = w / L, cy = y + h / 2, cx = x + w / 2;
+  const d = f7 ? { pa: 12, paw: 30, ga: 5, gaw: 12, spot: 9, cc: 6, goal: 6 }
+               : { pa: 16.5, paw: 40.32, ga: 5.5, gaw: 18.32, spot: 11, cc: 9.15, goal: 7.32 };
+  const cols = kind === 'hybrid' ? ['#3d9a46', '#4cae55'] : kind === 'artificial' ? ['#3b8d4c', '#45a058'] : ['#3f944f', '#4aa35b'];
+  let g = '';
+  const n = f7 ? 8 : 14;
+  for (let i = 0; i < n; i++) g += R(x + i * w / n, y, w / n + .5, h, `fill="${cols[i % 2]}"`);
+  if (kind !== 'hybrid') g += R(x, y, w, h, 'fill="url(#pCork)"'); // relleno orgánico corcho/coco
+  const ln = 'stroke="#fff" stroke-width="1.8" fill="none" stroke-opacity=".95"';
+  g += R(x, y, w, h, ln);
+  g += `<line x1="${cx}" y1="${y}" x2="${cx}" y2="${y + h}" ${ln}/>`;
+  g += `<circle cx="${cx}" cy="${cy}" r="${d.cc * s}" ${ln}/><circle cx="${cx}" cy="${cy}" r="2" fill="#fff"/>`;
+  for (const side of [0, 1]) {
+    const dir = side ? -1 : 1, ex = side ? x + w : x;
+    const bx = side ? ex - d.pa * s : ex, gx = side ? ex - d.ga * s : ex;
+    g += R(bx, cy - d.paw * s / 2, d.pa * s, d.paw * s, ln);
+    g += R(gx, cy - d.gaw * s / 2, d.ga * s, d.gaw * s, ln);
+    g += `<circle cx="${ex + dir * d.spot * s}" cy="${cy}" r="1.8" fill="#fff"/>`;
+    if (!f7) { // semicírculo del área
+      const dx = d.pa - d.spot, dy = Math.sqrt(d.cc ** 2 - dx ** 2);
+      const ax = ex + dir * d.pa * s;
+      g += `<path d="M${ax},${cy - dy * s} A${d.cc * s},${d.cc * s} 0 0 ${side ? 0 : 1} ${ax},${cy + dy * s}" ${ln}/>`;
+    }
+    // portería
+    g += R(side ? ex : ex - 2.2 * s, cy - d.goal * s / 2, 2.2 * s, d.goal * s, 'fill="#fff" fill-opacity=".85" stroke="#cbd5e1"');
+    // arcos de esquina
+    const r = 1.2 * s;
+    g += `<path d="M${ex + dir * r},${y} A${r},${r} 0 0 ${side ? 0 : 1} ${ex},${y + r}" ${ln}/>`;
+    g += `<path d="M${ex},${y + h - r} A${r},${r} 0 0 ${side ? 0 : 1} ${ex + dir * r},${y + h}" ${ln}/>`;
+  }
+  return g;
+}
+/* Torre de iluminación LED con halo cálido */
+const ledTower = (x, y) => `<circle cx="${x}" cy="${y}" r="26" fill="url(#gLight)"/><rect x="${x - 4}" y="${y - 4}" width="8" height="8" fill="#0f172a" stroke="#fde68a" stroke-width="1.5"/>`;
+
+/* =====================================================================
+   3. VISTAS
+   ===================================================================== */
+/* Huella común del edificio en "L" (coordenadas de planta: x 120–960, y 90–700) */
+const FOOT = 'M120,90 L960,90 L960,700 L600,700 L600,480 L120,480 Z';
+
+/* Recorte de los campos visto desde el interior (plantas) */
+function fieldSlice() {
+  let s = `<g>`;
+  s += R(1010, 40, 290, 790, 'fill="#3a8a43"');
+  for (let i = 0; i < 18; i++) s += R(1010, 40 + i * 44, 290, 22, 'fill="#46a04f"');
+  s += `<line x1="1070" y1="60" x2="1070" y2="400" stroke="#fff" stroke-width="2.5"/>`;
+  s += `<line x1="1070" y1="470" x2="1070" y2="810" stroke="#fff" stroke-width="2.5"/>`;
+  s += R(1070, 160, 70, 140, 'fill="none" stroke="#fff" stroke-width="2.5"') + R(1070, 570, 70, 140, 'fill="none" stroke="#fff" stroke-width="2.5"');
+  s += R(1018, 50, 6, 350, 'fill="#38bdf8" opacity=".7"'); // drenaje
+  s += `</g>`;
+  s += hotspot('campo1', label(1190, 120, 'CAMPO 1', 'Híbrido F11', '#fff') + badge(1290 - 10, 70, 1), [[1010, 40, 290, 370, 0]]);
+  s += hotspot('grada',
+    R(1010, 412, 290, 48, 'fill="url(#gRoofGrada)"') + label(1160, 440, 'GRADA CENTRAL', '', '#fff'),
+    [[1010, 412, 290, 48, 0]]);
+  s += hotspot('campo2', label(1190, 520, 'CAMPO 2', 'Artificial F11', '#fff') + badge(1280, 490, 2), [[1010, 462, 290, 368, 0]]);
+  s += `<text x="1290" y="845" text-anchor="end" font-size="11" class="mono" fill="#475569">VISTA PARCIAL DE CAMPOS →</text>`;
+  return s;
+}
+
+/* Cartela técnica (title block) + norte + escala */
+function titleBlock(title, sheet, scaleTxt) {
+  return `<g transform="translate(120,740)">
+    <rect width="560" height="92" rx="8" fill="#fff" stroke="#0b1f4d" stroke-width="1.5" filter="url(#softShadow)"/>
+    <rect width="12" height="92" rx="4" fill="#0b1f4d"/>
+    <text x="28" y="28" font-size="15" font-weight="800" fill="#0b1f4d">${title}</text>
+    <text x="28" y="48" font-size="10.5" class="mono" fill="#475569">CAR EL SALVADOR · PLANOGRAMA ARQUITECTÓNICO · ${scaleTxt}</text>
+    <text x="28" y="68" font-size="10.5" class="mono" fill="#475569">PROYECTO: CENTRO DE ALTO RENDIMIENTO · PPTO $8,000,000 USD</text>
+    <line x1="430" y1="10" x2="430" y2="82" stroke="#cbd5e1"/>
+    <text x="495" y="34" text-anchor="middle" font-size="10" class="mono" fill="#64748b">LÁMINA</text>
+    <text x="495" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#2563eb">${sheet}</text>
+  </g>`;
+}
+function northArrow(x, y) {
+  return `<g transform="translate(${x},${y})"><circle r="24" fill="#fff" stroke="#0b1f4d" stroke-width="1.5" filter="url(#softShadow)"/>
+    <path d="M0,-18 L7,8 L0,3 L-7,8 Z" fill="#0b1f4d"/><text y="19" text-anchor="middle" font-size="9" font-weight="800" fill="#0b1f4d">N</text></g>`;
+}
+function scaleBar(x, y, pxPerM, meters) {
+  const w = pxPerM * meters; let s = `<g transform="translate(${x},${y})">`;
+  for (let i = 0; i < 5; i++) s += R(i * w / 5, 0, w / 5, 6, `fill="${i % 2 ? '#fff' : '#0b1f4d'}" stroke="#0b1f4d"`);
+  s += `<text x="0" y="20" font-size="10" class="mono" fill="#0b1f4d">0</text><text x="${w}" y="20" font-size="10" text-anchor="end" class="mono" fill="#0b1f4d">${meters} m</text></g>`;
+  return s;
+}
+
+/* ---------------- 3.1 VISTA GENERAL EXTERIOR ---------------- */
+function viewExterior() {
+  let s = '';
+  // Terreno y vegetación
+  s += R(0, 0, 1300, 860, 'fill="#cfe0b4"');
+  s += R(0, 0, 1300, 860, 'fill="url(#gWarm)"');
+  // Viales
+  s += R(0, 790, 1300, 44, 'fill="url(#pAsphalt)"') + `<line x1="0" y1="812" x2="1300" y2="812" stroke="#fde047" stroke-width="2" stroke-dasharray="18 14"/>`;
+  s += R(240, 700, 44, 92, 'fill="url(#pAsphalt)"');
+  s += T(20, 852, 'CARRETERA DE ACCESO · ENTRADA PRINCIPAL', 'font-size="10" class="mono" fill="#334155"');
+  // Caminos peatonales
+  s += `<path d="M455,300 L476,300 M290,470 L290,440 M455,396 L520,396" stroke="#e7e2d6" stroke-width="10" fill="none" stroke-linecap="round"/>`;
+  s += `<path d="M450,60 L450,760 L960,760 M960,760 L1270,760 L1270,40" stroke="#e7e2d6" stroke-width="8" fill="none"/>`;
+
+  // Vegetación perimetral tropical
+  s += vegetationBand(5, 5, 1290, 30, 34, 11);
+  s += vegetationBand(5, 40, 50, 740, 26, 12);
+  s += vegetationBand(1272, 40, 25, 740, 18, 13);
+  s += vegetationBand(960, 540, 300, 200, 14, 14);
+  s += vegetationBand(60, 60, 360, 120, 14, 15);
+
+  // ---- Parking (parte de la partida 13) ----
+  let pk = R(60, 480, 380, 210, 'rx="6" fill="url(#pAsphalt)"');
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 14; i++) {
+    const px = 72 + i * 26, py = 492 + row * 66;
+    pk += R(px, py, 22, 44, 'fill="none" stroke="#e5e7eb" stroke-width="1.2"');
+    if ((i * 7 + row * 3) % 5 !== 0) pk += R(px + 3, py + 6, 16, 32, `rx="4" fill="${['#e2e8f0', '#93c5fd', '#f8fafc', '#fca5a5', '#475569'][(i + row) % 5]}" filter="url(#softShadow)"`);
+  }
+  for (let i = 0; i < 6; i++) pk += tree(80 + i * 66, 580, 9, i);
+  s += hotspot('cubierta', pk + badge(70, 470, 13, '#b45309') + T(440, 474, 'PARKING · 60 PLAZAS', 'font-size="10" text-anchor="end" class="mono" fill="#334155"'), [[60, 480, 380, 210, 6]]);
+
+  // ---- Edificio principal (cubierta fotovoltaica) ----
+  const bx = 104, by = 168, sc = .36;
+  let roof = `<path d="${FOOT}" fill="#e7e4dc" stroke="#7c8594" stroke-width="8"/>`;
+  // Patio tropical (vacío de la L)
+  roof += `<path d="M130,490 L590,490 L590,700 L130,700 Z" fill="#b9d59a"/>`;
+  roof += palm(220, 590, 40) + palm(380, 560, 34, 1) + palm(500, 640, 36, 2) + tree(300, 660, 28);
+  // Módulos PV
+  for (let y = 110; y < 300; y += 30) roof += R(150, y, 360, 22, 'fill="url(#pPVcells)"');
+  for (let y = 110; y < 690; y += 30) roof += R(630, y, 300, 22, 'fill="url(#pPVcells)"');
+  // Equipos de climatización
+  for (let i = 0; i < 4; i++) roof += `<rect x="${160 + i * 90}" y="340" width="70" height="90" fill="#cbd5e1" stroke="#64748b" stroke-width="3"/><circle cx="${195 + i * 90}" cy="385" r="24" fill="#94a3b8" stroke="#475569" stroke-width="3"/>`;
+  // Terraza de madera (planta alta)
+  roof += R(960, 90, 60, 220, 'fill="url(#pDeck)"');
+  s += `<g filter="url(#shadow)"><g transform="translate(${bx},${by}) scale(${sc})">${roof}</g></g>`;
+  s += hotspot('cubierta',
+    badge(bx + 140 * sc + 6, by + 100 * sc + 2, 13, '#b45309'),
+    [[bx + 120 * sc, by + 90 * sc, 840 * sc, 390 * sc, 2], [bx + 600 * sc, by + 480 * sc, 360 * sc, 220 * sc, 2]]);
+  s += T(bx + 120 * sc, by + 76 * sc, 'EDIFICIO PRINCIPAL · CUBIERTA SOLAR ~180 kWp', 'font-size="10.5" font-weight="700" class="mono" fill="#0b1f4d"');
+  s += `<g pointer-events="none">${T(bx + 300 * sc, by + 600 * sc, 'PATIO', 'font-size="10" text-anchor="middle" class="mono" fill="#14532d"')}</g>`;
+  // Acceso principal (hall oeste)
+  s += `<path d="M60,${by + 400 * sc} L${bx + 120 * sc},${by + 400 * sc}" stroke="#0b1f4d" stroke-width="3" marker-end="url(#arr)"/>`;
+  s += T(60, by + 400 * sc - 6, 'ACCESO', 'font-size="9.5" font-weight="700" class="mono" fill="#0b1f4d"');
+
+  // ---- Campos ----
+  const s4 = 4; // 1 m = 4 px
+  // Campo 1 (híbrido)
+  let c1 = R(476, 46, 468, 320, 'fill="#357f3d"');
+  c1 += R(472, 42, 476, 328, 'fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="7 5"'); // drenaje
+  for (let i = 0; i < 20; i++) c1 += `<circle cx="${476 + i * 24.6}" cy="42" r="2.2" fill="#0ea5e9"/><circle cx="${476 + i * 24.6}" cy="370" r="2.2" fill="#0ea5e9"/>`;
+  c1 += pitch(500, 70, 105 * s4, 68 * s4, 'hybrid');
+  c1 += R(670, 346, 30, 8, 'rx="2" fill="#0b1f4d"') + R(720, 346, 30, 8, 'rx="2" fill="#0b1f4d"'); // banquillos
+  c1 += ledTower(468, 38) + ledTower(952, 38) + ledTower(468, 360) + ledTower(952, 360);
+  c1 += `<rect x="590" y="100" width="240" height="26" rx="13" fill="#0b1f4d" fill-opacity=".75"/>` + T(710, 118, 'CAMPO 1 · HÍBRIDO 105 × 68 m', 'font-size="12" font-weight="700" text-anchor="middle" fill="#fff"');
+  s += hotspot('campo1', c1 + badge(490, 60, 1), [[476, 46, 468, 300, 2]]);
+
+  // Grada central entre campos
+  let gr = R(520, 372, 380, 50, 'rx="4" fill="url(#gRoofGrada)" filter="url(#softShadow)"');
+  for (let i = 1; i < 19; i++) gr += `<line x1="${520 + i * 20}" y1="374" x2="${520 + i * 20}" y2="420" stroke="#fff" stroke-opacity=".18"/>`;
+  gr += `<circle cx="710" cy="397" r="17" fill="#f8fafc" stroke="#2563eb" stroke-width="3"/><circle cx="710" cy="397" r="6" fill="#2563eb"/>`;
+  gr += `<path d="M710,380 L700,360 M710,380 L720,360 M710,414 L700,434 M710,414 L720,434" stroke="#93c5fd" stroke-width="2"/>`;
+  gr += T(600, 402, 'GRADA 500 PAX', 'font-size="11" font-weight="700" text-anchor="middle" fill="#fff"') + T(815, 402, 'TORRE VIDEO', 'font-size="11" font-weight="700" text-anchor="middle" fill="#fff"');
+  s += hotspot('grada', gr + badge(530, 372, 4), [[520, 372, 380, 50, 4]]);
+
+  // Campo 2 (artificial, relleno corcho/coco)
+  let c2 = R(476, 426, 468, 320, 'fill="#357f3d"');
+  c2 += pitch(500, 450, 105 * s4, 68 * s4, 'artificial');
+  c2 += R(670, 436, 30, 8, 'rx="2" fill="#0b1f4d"') + R(720, 436, 30, 8, 'rx="2" fill="#0b1f4d"');
+  c2 += ledTower(468, 432) + ledTower(952, 432) + ledTower(468, 752) + ledTower(952, 752);
+  c2 += `<rect x="570" y="680" width="280" height="26" rx="13" fill="#0b1f4d" fill-opacity=".75"/>` + T(710, 698, 'CAMPO 2 · ARTIFICIAL FIFA QUALITY PRO', 'font-size="12" font-weight="700" text-anchor="middle" fill="#fff"');
+  s += hotspot('campo2', c2 + badge(490, 440, 2), [[476, 426, 468, 320, 2]]);
+
+  // Campo 3 F7 + zona de porteros + fútbol-tenis
+  let c3 = R(998, 58, 264, 184, 'fill="#357f3d"');
+  c3 += pitch(1010, 70, 60 * s4, 40 * s4, 'f7');
+  c3 += ledTower(994, 54) + ledTower(1266, 54);
+  // zona porteros
+  c3 += R(998, 262, 130, 110, 'rx="4" fill="#3f944f"') + R(1004, 268, 118, 18, 'fill="#94a3b8"') + R(1030, 310, 66, 40, 'fill="#e8d4a8" stroke="#fff"');
+  c3 += T(1063, 300, 'PORTEROS', 'font-size="10" font-weight="700" text-anchor="middle" fill="#fff"');
+  // fútbol-tenis
+  c3 += R(1138, 262, 124, 110, 'rx="4" fill="#2563eb"') + R(1148, 272, 104, 90, 'fill="none" stroke="#fff" stroke-width="1.5"') + `<line x1="1148" y1="317" x2="1252" y2="317" stroke="#fff" stroke-width="3"/>`;
+  c3 += T(1200, 300, 'FÚTBOL-TENIS', 'font-size="10" font-weight="700" text-anchor="middle" fill="#fff"');
+  c3 += `<rect x="1060" y="140" width="140" height="22" rx="11" fill="#0b1f4d" fill-opacity=".75"/>` + T(1130, 155, 'CAMPO 3 · F7 60 × 40', 'font-size="11" font-weight="700" text-anchor="middle" fill="#fff"');
+  s += hotspot('campo3', c3 + badge(1006, 66, 3), [[998, 58, 264, 314, 2]]);
+
+  // Depósito pluvial (reutilización del drenaje de campos)
+  s += R(998, 400, 264, 110, 'rx="6" fill="#dfe7ea" stroke="#94a3b8"') + `<circle cx="1060" cy="455" r="38" fill="url(#gWater)" stroke="#0e7490" stroke-width="2"/>`;
+  s += T(1180, 450, 'DEPÓSITO PLUVIAL', 'font-size="10" font-weight="700" text-anchor="middle" class="mono" fill="#0e7490"') + T(1180, 466, 'Reutilización riego', 'font-size="9.5" text-anchor="middle" class="mono" fill="#475569"');
+
+  s += northArrow(1240, 800 - 30) + scaleBar(980, 772, 4, 50);
+  return s;
+}
+
+/* ---------------- Elementos comunes de plantas ---------------- */
+function planBase() {
+  let s = R(0, 0, 1300, 860, 'fill="url(#pGridBig)"');
+  s += fieldSlice();
+  // Losa con sombra 2.5D
+  s += `<path d="${FOOT}" fill="#fff" filter="url(#shadow)"/>`;
+  return s;
+}
+/* Muros: contorno exterior grueso (se dibuja al final de cada planta) */
+const outerWalls = () => `<path d="${FOOT}" fill="none" stroke="#1e293b" stroke-width="7" stroke-linejoin="miter" pointer-events="none"/>`;
+const room = (x, y, w, h, fill) => R(x, y, w, h, `fill="${fill}" stroke="#334155" stroke-width="2.5"`);
+/* Ventanales (fachada este, hacia campos) */
+function windowsV(x, y1, y2) {
+  let s = `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#7dd3fc" stroke-width="7"/>`;
+  for (let y = y1; y <= y2; y += 22) s += `<line x1="${x - 4}" y1="${y}" x2="${x + 4}" y2="${y}" stroke="#1e293b" stroke-width="2"/>`;
+  return s;
+}
+/* Núcleo vertical (escalera + ascensor), compartido por ambas plantas */
+function core() {
+  let s = room(410, 320, 130, 80, 'url(#pStair)');
+  s += R(500, 330, 32, 60, 'fill="#cbd5e1" stroke="#334155" stroke-width="2"') + `<path d="M500,330 L532,390 M532,330 L500,390" stroke="#64748b" stroke-width="1.5"/>`;
+  s += `<path d="M420,360 L490,360" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>`;
+  s += T(455, 352, 'ESCALERA', 'font-size="9" text-anchor="middle" font-weight="700" class="mono" fill="#334155"');
+  return s;
+}
+
+/* ---------------- 3.2 PLANTA BAJA ---------------- */
+function viewPB() {
+  let s = planBase();
+
+  // Pasillo principal (norte-sur) y vestíbulos
+  s += room(550, 90, 50, 610, '#f1efe9');
+  s += room(120, 300, 430, 20, '#f1efe9');
+
+  // ---- 9. Comedor y cocina ----
+  let cm = room(250, 90, 290, 210, 'url(#pWood)');
+  cm += room(120, 90, 130, 150, '#e5e7eb'); // cocina
+  for (let i = 0; i < 4; i++) cm += R(132, 104 + i * 32, 104, 14, 'fill="#94a3b8" stroke="#475569"');
+  cm += T(185, 234, 'COCINA', 'font-size="9.5" font-weight="700" text-anchor="middle" class="mono" fill="#334155"');
+  cm += room(120, 240, 130, 60, '#dbeafe'); // nutrición
+  cm += T(185, 274, 'NUTRICIÓN', 'font-size="9.5" font-weight="700" text-anchor="middle" class="mono" fill="#1e3a8a"');
+  cm += R(262, 104, 14, 170, 'fill="#94a3b8" stroke="#475569"'); // línea buffet
+  cm += R(500, 104, 24, 120, 'rx="4" fill="#0ea5e9" stroke="#0369a1"'); // barra hidratación
+  cm += T(512, 246, 'HIDRAT.', 'font-size="8.5" text-anchor="middle" class="mono" fill="#0369a1" font-weight="700"');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const tx = 310 + c * 50, ty = 125 + r * 58;
+    cm += `<circle cx="${tx}" cy="${ty}" r="13" fill="#fff" stroke="#8b5e34" stroke-width="2"/>`;
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; cm += `<circle cx="${tx + Math.cos(a) * 19}" cy="${ty + Math.sin(a) * 19}" r="3.2" fill="#1e3a8a"/>`; }
+  }
+  s += hotspot('comedor', cm + badge(136, 104, 9) + `<rect x="300" y="272" width="190" height="22" rx="11" fill="#0b1f4d" fill-opacity=".85"/>` + T(395, 287, 'COMEDOR 70 PAX · 350 m²', 'font-size="10.5" font-weight="700" text-anchor="middle" fill="#fff"'), [[120, 90, 420, 210, 0]]);
+
+  // Hall de acceso
+  s += room(120, 320, 290, 160, '#f5f3ee');
+  s += R(200, 380, 110, 22, 'rx="11" fill="#1e3a8a"') + T(255, 395, 'RECEPCIÓN', 'font-size="9.5" font-weight="700" text-anchor="middle" fill="#fff"');
+  s += label(265, 440, 'HALL DE ACCESO', 'Control · Trofeos · Espera', '#334155');
+  s += `<path d="M40,400 L118,400" stroke="#0b1f4d" stroke-width="3" marker-end="url(#arr)"/>` + T(40, 390, 'ACCESO', 'font-size="10" font-weight="700" class="mono" fill="#0b1f4d"');
+  s += core();
+
+  // ---- 8. Vestuarios + utilería ----
+  let vs = '';
+  const vRooms = [[600, 'VEST. 1', 'Principal', '#dbeafe'], [700, 'VEST. 2', 'Principal', '#dbeafe'], [800, 'JUVENIL', '', '#e0f2fe'], [880, 'ÁRBITROS', '', '#e0f2fe']];
+  vRooms.forEach(([x, t, sub, c], i) => {
+    const w = i < 2 ? 100 : 80;
+    vs += room(x, 330, w, 110, c);
+    const nl = Math.floor((w - 12) / 11);
+    for (let k = 0; k < nl; k++) vs += R(x + 6 + k * 11, 336, 9, 14, 'fill="#1e3a8a" stroke="#93c5fd" stroke-width=".8"'); // taquillas ventiladas
+    if (i < 2) for (let k = 0; k < 6; k++) vs += R(x + 6, 356 + k * 12, 14, 9, 'fill="#1e3a8a" stroke="#93c5fd" stroke-width=".8"');
+    vs += T(x + w / 2 + 6, 398, t, 'font-size="10" font-weight="700" text-anchor="middle" fill="#0b1f4d"') + (sub ? T(x + w / 2 + 6, 411, sub, 'font-size="9" text-anchor="middle" class="mono" fill="#475569"') : '');
+    vs += R(x + w - 26, 420, 22, 16, 'fill="url(#pTile)" stroke="#94a3b8"'); // duchas
+  });
+  vs += room(600, 440, 360, 40, '#e2e8f0');
+  vs += T(780, 465, 'TÚNEL DE SALIDA A CAMPOS  →', 'font-size="10.5" font-weight="800" text-anchor="middle" class="mono" fill="#1e3a8a"');
+  vs += `<path d="M960,460 L1006,460" stroke="#1e3a8a" stroke-width="10" stroke-opacity=".25"/>`;
+  // Lavandería / almacén junto al núcleo
+  vs += room(410, 400, 130, 80, '#ede9fe');
+  for (let k = 0; k < 4; k++) vs += `<circle cx="${430 + k * 28}" cy="428" r="10" fill="#fff" stroke="#6d28d9" stroke-width="2"/>`;
+  vs += T(475, 462, 'LAVANDERÍA · UTILERÍA', 'font-size="8.5" font-weight="700" text-anchor="middle" class="mono" fill="#5b21b6"');
+  s += hotspot('vest', vs + badge(946, 344, 8), [[600, 330, 360, 150, 0], [410, 400, 130, 80, 0]]);
+
+  // ---- 5. Gimnasio ----
+  let gm = room(600, 90, 360, 225, 'url(#pRubber)');
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    const x = 616 + c * 70, y = 106 + r * 58;
+    gm += R(x, y, 58, 44, 'fill="#c8955c" stroke="#7c5532"'); // plataforma
+    gm += R(x + 16, y + 6, 26, 32, 'fill="none" stroke="#e5e7eb" stroke-width="2.5"'); // rack
+    gm += `<line x1="${x + 6}" y1="${y + 22}" x2="${x + 52}" y2="${y + 22}" stroke="#f8fafc" stroke-width="2.5"/><circle cx="${x + 8}" cy="${y + 22}" r="5" fill="#dc2626"/><circle cx="${x + 50}" cy="${y + 22}" r="5" fill="#dc2626"/>`;
+  }
+  for (let r = 0; r < 2; r++) { // halterofilia
+    const x = 830, y = 106 + r * 58;
+    gm += R(x, y, 64, 44, 'fill="#d9a86c" stroke="#7c5532"') + `<line x1="${x + 6}" y1="${y + 22}" x2="${x + 58}" y2="${y + 22}" stroke="#f8fafc" stroke-width="2.5"/><circle cx="${x + 8}" cy="${y + 22}" r="6" fill="#2563eb"/><circle cx="${x + 56}" cy="${y + 22}" r="6" fill="#2563eb"/>`;
+  }
+  for (let k = 0; k < 4; k++) gm += `<circle cx="${636 + k * 48}" cy="250" r="15" fill="#64748b" stroke="#f59e0b" stroke-width="3"/><circle cx="${636 + k * 48}" cy="250" r="4" fill="#f59e0b"/>`; // isoinerciales
+  for (let k = 0; k < 4; k++) gm += R(830 + k * 18, 232, 12, 30, 'rx="3" fill="#94a3b8" stroke="#e5e7eb"'); // cardio
+  // Carril de sprint 30 m (césped sintético)
+  gm += R(612, 278, 300, 28, 'fill="#4aa35b"') + `<line x1="612" y1="292" x2="912" y2="292" stroke="#fff" stroke-dasharray="6 6" stroke-opacity=".7"/>`;
+  for (let k = 0; k <= 6; k++) gm += `<line x1="${612 + k * 50}" y1="278" x2="${612 + k * 50}" y2="306" stroke="#fff" stroke-width="1.5"/>`;
+  gm += T(762, 289, 'CARRIL SPRINT 30 m', 'font-size="8.5" font-weight="800" text-anchor="middle" class="mono" fill="#fff"');
+  gm += T(612, 274, 'ISOINERCIALES', 'font-size="8.5" font-weight="700" class="mono" fill="#fcd34d"') + T(904, 274, 'CARDIO', 'font-size="8.5" font-weight="700" text-anchor="end" class="mono" fill="#cbd5e1"');
+  s += hotspot('gym', gm + badge(946, 104, 5) + `<rect x="672" y="210" width="216" height="20" rx="10" fill="#2563eb"/>` + T(780, 224, 'GIMNASIO ALTO RENDIMIENTO · 450 m²', 'font-size="10.5" font-weight="700" text-anchor="middle" fill="#fff"'), [[600, 90, 360, 225, 0]]);
+  s += room(600, 315, 360, 15, '#f1efe9');
+
+  // ---- 6. Hidroterapia ----
+  let hd = room(600, 495, 165, 205, 'url(#pTile)');
+  hd += R(614, 510, 60, 46, 'rx="6" fill="url(#gWater)" stroke="#0e7490" stroke-width="2"') + R(686, 510, 60, 46, 'rx="6" fill="url(#gWater)" stroke="#0e7490" stroke-width="2"');
+  hd += T(644, 538, 'FRÍO', 'font-size="9" font-weight="800" text-anchor="middle" fill="#0e4f5c"') + T(716, 538, 'FRÍO', 'font-size="9" font-weight="800" text-anchor="middle" fill="#0e4f5c"');
+  hd += R(614, 568, 76, 46, 'rx="6" fill="url(#gHot)" stroke="#c2410c" stroke-width="2"') + T(652, 596, 'CALIENTE', 'font-size="9" font-weight="800" text-anchor="middle" fill="#7c2d12"');
+  hd += `<circle cx="724" cy="592" r="24" fill="url(#gWater)" stroke="#0e7490" stroke-width="2"/>` + T(724, 595, 'JACUZZI', 'font-size="7.5" font-weight="800" text-anchor="middle" fill="#0e4f5c"');
+  for (let k = 0; k < 6; k++) hd += `<circle cx="${622 + k * 24}" cy="640" r="6" fill="#fff" stroke="#0284c7" stroke-width="2"/>`;
+  hd += T(682, 666, 'DUCHAS BITÉRMICAS', 'font-size="8.5" font-weight="700" text-anchor="middle" class="mono" fill="#0369a1"');
+  hd += T(682, 690, 'AGUAS · 150 m²', 'font-size="10" font-weight="800" text-anchor="middle" fill="#0b1f4d"');
+  s += hotspot('hidro', hd + badge(614, 690, 6), [[600, 495, 165, 205, 0]]);
+  s += room(600, 480, 360, 15, '#f1efe9');
+
+  // ---- 7. Fisioterapia ----
+  let fs = room(765, 495, 195, 205, '#f0fdf4');
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    const x = 780 + c * 34, y = 508 + r * 62;
+    fs += R(x, y, 20, 48, 'rx="4" fill="#fff" stroke="#16a34a" stroke-width="2"') + R(x + 3, y + 3, 14, 10, 'rx="3" fill="#bbf7d0"');
+  }
+  fs += room(890, 495, 70, 90, '#dcfce7') + T(925, 538, 'DESPACHO', 'font-size="8" font-weight="700" text-anchor="middle" class="mono" fill="#166534"') + T(925, 550, 'MÉDICO', 'font-size="8" font-weight="700" text-anchor="middle" class="mono" fill="#166534"');
+  fs += R(780, 640, 110, 36, 'rx="4" fill="#4aa35b"') + T(835, 662, 'READAPTACIÓN', 'font-size="8.5" font-weight="700" text-anchor="middle" fill="#fff"');
+  fs += R(902, 600, 46, 36, 'rx="4" fill="#e0e7ff" stroke="#4338ca"') + T(925, 622, 'ECO', 'font-size="9" font-weight="800" text-anchor="middle" fill="#3730a3"');
+  fs += T(862, 692, 'FISIO · 200 m²', 'font-size="10" font-weight="800" text-anchor="middle" fill="#0b1f4d"');
+  s += hotspot('fisio', fs + badge(946, 690, 7), [[765, 495, 195, 205, 0]]);
+
+  // Patio tropical
+  s += R(126, 486, 418, 208, 'fill="#bdd9a0"') + palm(200, 560, 32) + palm(420, 600, 28, 1) + tree(300, 640, 24, 1) + palm(500, 520, 22, 2);
+  s += T(330, 680, 'PATIO TROPICAL · VENTILACIÓN CRUZADA', 'font-size="9.5" font-weight="700" text-anchor="middle" class="mono" fill="#14532d"');
+
+  s += outerWalls() + `<g pointer-events="none">${windowsV(960, 96, 310)}${windowsV(960, 500, 695)}</g>`;
+  s += northArrow(1240, 800 - 30);
+  s += titleBlock('PLANTA BAJA · RENDIMIENTO, SALUD Y NUTRICIÓN', 'A-01', 'ESCALA GRÁFICA AMPLIADA');
+  s += `<g id="flow-pb"></g>`;
+  return s;
+}
+
+/* ---------------- 3.3 PLANTA ALTA ---------------- */
+function viewPA() {
+  let s = planBase();
+  // Pasillos
+  s += room(550, 90, 50, 610, '#f1efe9');
+
+  // ---- 10. Residencia ----
+  let rs = '';
+  const bedroom = (x, y, w, h, double, horiz) => {
+    let b = room(x, y, w, h, 'url(#pWood)');
+    if (horiz) { // habitación con camas orientadas horizontalmente
+      b += R(x + 4, y + 4, 34, 9, 'rx="2" fill="#fff" stroke="#8b5e34"');
+      if (double) b += R(x + 4, y + h - 13, 34, 9, 'rx="2" fill="#fff" stroke="#8b5e34"');
+      b += R(x + w - 18, y + 4, 14, h - 8, 'fill="url(#pTile)" stroke="#94a3b8"');
+    } else {
+      b += R(x + 6, y + 6, 12, 32, 'rx="2" fill="#fff" stroke="#8b5e34"');
+      if (double) b += R(x + w - 18, y + 6, 12, 32, 'rx="2" fill="#fff" stroke="#8b5e34"');
+      b += R(x + 6, y + h - 22, w - 12, 16, 'fill="url(#pTile)" stroke="#94a3b8"');
+    }
+    return b;
+  };
+  for (let i = 0; i < 13; i++) rs += bedroom(120, 90 + i * 30, 135, 30, true, true);   // 13 dobles
+  rs += room(255, 90, 30, 390, '#f1efe9');                                              // pasillo residencia
+  for (let i = 0; i < 13; i++) rs += bedroom(285, 90 + i * 30, 125, 30, true, true);   // 13 dobles
+  // Sala de estudio
+  rs += room(410, 90, 130, 230, '#fdf2e3');
+  for (let k = 0; k < 3; k++) rs += R(424, 110 + k * 56, 100, 26, 'rx="4" fill="#c48b55"') + `<circle cx="440" cy="${150 + k * 56}" r="6" fill="#1e3a8a"/><circle cx="474" cy="${150 + k * 56}" r="6" fill="#1e3a8a"/><circle cx="508" cy="${150 + k * 56}" r="6" fill="#1e3a8a"/>`;
+  rs += T(475, 300, 'SALA DE ESTUDIO', 'font-size="9" font-weight="700" text-anchor="middle" class="mono" fill="#7c4a1e"');
+  // Ala este: 2 dobles + 4 individuales cuerpo técnico
+  for (let i = 0; i < 6; i++) rs += bedroom(600 + i * 60, 90, 60, 80, i < 2, false);
+  rs += room(600, 170, 360, 20, '#f1efe9');
+  // Sala común de descanso
+  rs += room(600, 190, 360, 120, '#fbe9d0');
+  rs += R(624, 210, 120, 28, 'rx="10" fill="#1e3a8a"') + R(624, 250, 28, 44, 'rx="10" fill="#1e3a8a"') + R(680, 240, 60, 40, 'rx="6" fill="#c48b55"');
+  rs += R(800, 214, 80, 46, 'fill="#0f766e" stroke="#fff" stroke-width="2"') + `<line x1="840" y1="214" x2="840" y2="260" stroke="#fff"/>`; // ping-pong
+  rs += R(900, 200, 10, 90, 'fill="#0f172a"'); // TV
+  rs += T(840, 290, 'SALA COMÚN DE DESCANSO', 'font-size="9" font-weight="700" text-anchor="middle" class="mono" fill="#7c4a1e"');
+  // Terraza con vistas a los campos
+  rs += R(960, 90, 50, 220, 'fill="url(#pDeck)" stroke="#7c4a1e" stroke-width="2"');
+  for (let k = 0; k < 4; k++) rs += R(970, 110 + k * 48, 30, 14, 'rx="4" fill="#f8fafc" stroke="#7c4a1e"');
+  rs += palm(985, 300, 12);
+  rs += `<text x="1000" y="200" font-size="9" font-weight="800" class="mono" fill="#fff" transform="rotate(90 1000 200)" text-anchor="middle">TERRAZA</text>`;
+  s += hotspot('resid', rs + badge(136, 104, 10, '#b45309') +
+    `<rect x="150" y="226" width="230" height="38" rx="10" fill="#7c4a1e" fill-opacity=".92"/>` +
+    T(265, 242, 'RESIDENCIA · 1,100 m²', 'font-size="11" font-weight="800" text-anchor="middle" fill="#fff"') +
+    T(265, 257, '28 dobles (56) + 4 individuales', 'font-size="9.5" text-anchor="middle" class="mono" fill="#fde7c7"'),
+    [[120, 90, 420, 230, 0], [120, 320, 290, 160, 0], [600, 90, 410, 220, 0]]);
+
+  s += core();
+  s += room(410, 400, 130, 80, '#f5f3ee') + T(475, 444, 'OFFICE DE PLANTA', 'font-size="8.5" font-weight="700" text-anchor="middle" class="mono" fill="#475569"');
+  s += room(600, 310, 360, 15, '#f1efe9');
+
+  // ---- 11. Aulas y videoanálisis ----
+  let au = room(600, 325, 200, 155, '#e0e7ff');
+  au += R(608, 335, 10, 135, 'fill="#0f172a"') + R(609, 337, 8, 131, 'fill="#2563eb" opacity=".6"'); // pantalla gigante
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) au += R(640 + r * 30, 340 + c * 16, 20, 11, 'rx="3" fill="#1e3a8a"');
+  au += T(700, 474, 'AUDITORIO TÁCTICO · 40', 'font-size="9" font-weight="800" text-anchor="middle" class="mono" fill="#1e3a8a"');
+  for (const [y, t] of [[325, 'AULA 1'], [402, 'AULA 2']]) {
+    au += room(800, y, 160, 77, '#eef2ff');
+    for (let k = 0; k < 3; k++) au += R(814 + k * 46, y + 18, 36, 18, 'rx="3" fill="#c48b55"');
+    au += T(880, y + 60, t, 'font-size="9.5" font-weight="800" text-anchor="middle" class="mono" fill="#3730a3"');
+  }
+  au += `<path d="M800,402 L960,402" stroke="#334155" stroke-width="3" stroke-dasharray="6 4"/>`; // tabique móvil
+  s += hotspot('aulas', au + badge(946, 339, 11, '#b45309'), [[600, 325, 360, 155, 0]]);
+  s += room(600, 480, 360, 15, '#f1efe9');
+
+  // ---- 12. Oficinas técnicas y prensa ----
+  let of = '';
+  const offs = [[600, 495, 110, 95, 'DIRECCIÓN', 'deportiva'], [710, 495, 120, 95, 'CIENCIAS', 'del deporte'], [830, 495, 130, 95, 'DATOS GPS', 'lab. análisis']];
+  offs.forEach(([x, y, w, h, t, sub]) => {
+    of += room(x, y, w, h, '#f1f5f9');
+    of += R(x + 10, y + 12, w - 20, 16, 'rx="3" fill="#c48b55"');
+    for (let k = 0; k < Math.floor((w - 20) / 26); k++) of += R(x + 14 + k * 26, y + 14, 16, 4, 'fill="#0f172a"');
+    of += T(x + w / 2, y + 58, t, 'font-size="9.5" font-weight="800" text-anchor="middle" class="mono" fill="#0b1f4d"') + T(x + w / 2, y + 71, sub, 'font-size="8.5" text-anchor="middle" class="mono" fill="#64748b"');
+  });
+  of += room(600, 590, 220, 110, '#f8fafc');
+  of += R(620, 600, 180, 18, 'rx="4" fill="#0b1f4d"');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) of += R(624 + c * 20, 632 + r * 16, 12, 9, 'rx="2" fill="#93c5fd"');
+  of += T(710, 692, 'SALA DE PRENSA', 'font-size="9.5" font-weight="800" text-anchor="middle" class="mono" fill="#0b1f4d"');
+  of += room(820, 590, 140, 110, '#fff7ed');
+  of += R(836, 602, 108, 10, 'fill="#2563eb"') + T(890, 650, 'ZONA MIXTA', 'font-size="9.5" font-weight="800" text-anchor="middle" class="mono" fill="#9a3412"');
+  s += hotspot('ofic', of + badge(946, 690, 12, '#b45309'), [[600, 495, 360, 205, 0]]);
+
+  // Vacío sobre patio
+  s += R(126, 486, 418, 208, 'fill="#bdd9a0" opacity=".75"') + palm(200, 560, 32) + palm(420, 600, 28, 1) + tree(300, 640, 24, 1) + palm(500, 520, 22, 2);
+  s += T(330, 680, 'VACÍO SOBRE PATIO TROPICAL', 'font-size="9.5" font-weight="700" text-anchor="middle" class="mono" fill="#14532d"');
+
+  s += outerWalls() + `<g pointer-events="none">${windowsV(960, 330, 695)}</g>`;
+  s += northArrow(1240, 800 - 30);
+  s += titleBlock('PLANTA ALTA · RESIDENCIA Y FORMACIÓN', 'A-02', 'ESCALA GRÁFICA AMPLIADA');
+  s += `<g id="flow-pa"></g>`;
+  return s;
+}
+
+/* =====================================================================
+   4. INTERACCIÓN
+   ===================================================================== */
+const svg = document.getElementById('plan');
+const VIEWS = {
+  ext: { title: 'Vista General Exterior · Masterplan', sub: 'LAYOUT EN "L" CONECTADO A LOS CAMPOS · ESCALA 1 m = 4 px', build: viewExterior },
+  pb: { title: 'Planta Baja · Rendimiento, Salud y Nutrición', sub: 'GIMNASIO · AGUAS · FISIO · VESTUARIOS · COMEDOR', build: viewPB },
+  pa: { title: 'Planta Alta · Residencia y Formación', sub: 'RESIDENCIA 56+4 PLAZAS · AULAS · OFICINAS · PRENSA', build: viewPA },
+};
+let currentView = 'ext', pinned = null;
+
+function render() {
+  const marker = `<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#0b1f4d"/></marker>`;
+  svg.innerHTML = defs().replace('</defs>', marker + '</defs>') +
+    Object.entries(VIEWS).map(([k, v]) => `<g class="view ${k === currentView ? '' : 'hidden-view'}" id="view-${k}" ${k === currentView ? '' : 'style="display:none"'}>${v.build()}</g>`).join('');
+}
+
+function setView(v) {
+  if (v === currentView) return;
+  const prev = document.getElementById('view-' + currentView), next = document.getElementById('view-' + v);
+  prev.classList.add('hidden-view');
+  setTimeout(() => { prev.style.display = 'none'; }, 200);
+  next.style.display = ''; requestAnimationFrame(() => next.classList.remove('hidden-view'));
+  currentView = v;
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.getElementById('viewTitle').textContent = VIEWS[v].title;
+  document.getElementById('viewSub').textContent = VIEWS[v].sub;
+  markActive();
+}
+
+function markActive() {
+  document.querySelectorAll('.hotspot').forEach(h => h.classList.toggle('active', h.dataset.zone === pinned));
+}
+
+/* ---------- Panel lateral ---------- */
+const panel = document.getElementById('panel');
+function icons() { if (window.lucide) lucide.createIcons(); }
+
+function overviewPanel() {
+  const rows = Object.entries(BLOCKS).map(([k, b]) => {
+    const zones = Object.entries(ZONES).filter(([, z]) => z.block === k);
+    return `<div class="mb-4">
+      <div class="flex items-center justify-between text-sm font-semibold mb-1.5">
+        <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${b.color}"></span>${k} · ${b.name}</span>
+      </div>
+      <div class="flex justify-between text-xs text-slate-500 mb-2 mono"><span>${fmt(b.budget)}</span><span>${pct(b.budget)}</span></div>
+      <div class="space-y-1">${zones.map(([id, z]) => `
+        <button data-open="${id}" class="w-full text-left flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-[13px] transition">
+          <span class="w-5 h-5 shrink-0 rounded-full text-[10px] font-bold text-white grid place-items-center" style="background:${b.color}">${z.n}</span>
+          <span class="flex-1 truncate">${z.name}</span><span class="mono text-[11px] text-slate-500">${fmt(z.budget)}</span>
+        </button>`).join('')}</div></div>`;
+  }).join('');
+  panel.innerHTML = `<div class="p-5 fade-in">
+    <div class="text-[11px] mono text-blue-700 font-semibold tracking-wider mb-1">RESUMEN DEL PROYECTO</div>
+    <h2 class="text-xl font-extrabold text-slate-900 leading-tight">Centro de Alto Rendimiento de El Salvador</h2>
+    <p class="text-sm text-slate-600 mt-2">Edificio en <b>"L"</b> conectado a 3 terrenos de juego. Planta baja dedicada al rendimiento y la salud; planta alta a residencia y formación, bajo una cubierta fotovoltaica.</p>
+    <div class="grid grid-cols-3 gap-2 my-4 text-center">
+      <div class="bg-slate-50 rounded-xl p-2.5"><div class="text-lg font-extrabold text-slate-900">3</div><div class="text-[10px] text-slate-500 mono">CAMPOS</div></div>
+      <div class="bg-slate-50 rounded-xl p-2.5"><div class="text-lg font-extrabold text-slate-900">60</div><div class="text-[10px] text-slate-500 mono">PLAZAS RESID.</div></div>
+      <div class="bg-slate-50 rounded-xl p-2.5"><div class="text-lg font-extrabold text-slate-900">13</div><div class="text-[10px] text-slate-500 mono">ESPACIOS</div></div>
+    </div>
+    <div class="flex items-start gap-2 text-xs bg-blue-50 text-blue-900 rounded-xl p-3 mb-5"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+      <span>Pasa el ratón por cualquier espacio para ver su ficha; haz clic para fijarla. Usa <b>Simular flujo del jugador</b> para ver la jornada de un futbolista concentrado.</span></div>
+    ${rows}
+  </div>`;
+  panel.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openZone(b.dataset.open, true)));
+  icons();
+}
+
+function zonePanel(id) {
+  const z = ZONES[id], b = BLOCKS[z.block];
+  const where = id.startsWith('campo') || id === 'grada' ? 'ext' : ['resid', 'aulas', 'ofic'].includes(id) ? 'pa' : id === 'cubierta' ? 'ext' : 'pb';
+  panel.innerHTML = `<div class="fade-in">
+    <div class="p-5 text-white relative" style="background:linear-gradient(135deg, ${b.color}, #0b1f4d)">
+      ${pinned ? `<button id="closePanel" class="absolute top-3 right-3 w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 grid place-items-center"><i data-lucide="x" class="w-4 h-4"></i></button>` : ''}
+      <div class="flex items-center gap-2 text-[11px] mono tracking-wider opacity-90 mb-2">
+        <span class="px-2 py-0.5 rounded-full bg-white/20">ESPACIO ${z.n}</span><span>BLOQUE ${z.block} · ${b.short.toUpperCase()}</span>
+      </div>
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 rounded-xl bg-white/15 grid place-items-center shrink-0"><i data-lucide="${z.icon}" class="w-6 h-6"></i></div>
+        <h2 class="text-lg font-extrabold leading-tight">${z.name}</h2>
+      </div>
+      <div class="mt-3 text-sm flex items-center gap-2 opacity-95"><i data-lucide="ruler" class="w-4 h-4"></i>${z.area}</div>
+    </div>
+    <div class="p-5 space-y-5">
+      <div>
+        <div class="flex items-end justify-between">
+          <div><div class="text-[11px] mono text-slate-500">PRESUPUESTO ASIGNADO</div><div class="text-2xl font-extrabold text-slate-900 mono">${fmt(z.budget)}</div></div>
+          <div class="text-right"><div class="text-[11px] mono text-slate-500">DEL TOTAL</div><div class="text-lg font-bold mono" style="color:${b.color}">${pct(z.budget)}</div></div>
+        </div>
+        <div class="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden"><div class="h-full rounded-full" style="width:${z.budget / TOTAL_BUDGET * 100 * 5}%;max-width:100%;background:${b.color}"></div></div>
+        <div class="text-[11px] text-slate-500 mt-1 mono">${(z.budget / b.budget * 100).toFixed(1)} % del bloque ${z.block} (${fmt(b.budget)}) · barra a escala ×5</div>
+      </div>
+      <div>
+        <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center gap-1.5 tracking-wide"><i data-lucide="receipt" class="w-4 h-4 text-blue-700"></i>DESGLOSE DE LA PARTIDA</h3>
+        <table class="w-full text-[13px]"><tbody>
+          ${z.cost.map(([t, v]) => `<tr class="border-b border-slate-100"><td class="py-1.5 pr-2 text-slate-700">${t}</td><td class="py-1.5 text-right mono text-slate-900 whitespace-nowrap">${fmt(v)}</td></tr>`).join('')}
+          <tr><td class="pt-2 font-bold">Total partida</td><td class="pt-2 text-right mono font-bold">${fmt(z.cost.reduce((a, c) => a + c[1], 0))}</td></tr>
+        </tbody></table>
+      </div>
+      <div>
+        <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center gap-1.5 tracking-wide"><i data-lucide="list-checks" class="w-4 h-4 text-blue-700"></i>EQUIPAMIENTO TÉCNICO</h3>
+        <ul class="space-y-1.5 text-[13px] text-slate-700">${z.equip.map(e => `<li class="flex gap-2"><span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style="background:${b.color}"></span>${e}</li>`).join('')}</ul>
+      </div>
+      <div>
+        <h3 class="text-xs font-bold text-slate-900 mb-2 flex items-center gap-1.5 tracking-wide"><i data-lucide="git-branch" class="w-4 h-4 text-blue-700"></i>JUSTIFICACIÓN FUNCIONAL</h3>
+        <p class="text-[13px] text-slate-700 leading-relaxed bg-slate-50 rounded-xl p-3 border-l-4" style="border-color:${b.color}">${z.why}</p>
+      </div>
+      ${where !== currentView ? `<button data-goto="${where}" class="w-full py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="locate" class="w-4 h-4"></i>Ver en ${VIEWS[where].title.split('·')[0]}</button>` : ''}
+      ${pinned ? `<button id="backOverview" class="w-full text-xs text-slate-500 hover:text-slate-800">← Volver al resumen</button>` : ''}
+    </div></div>`;
+  panel.querySelector('#closePanel')?.addEventListener('click', closePanel);
+  panel.querySelector('#backOverview')?.addEventListener('click', closePanel);
+  panel.querySelector('[data-goto]')?.addEventListener('click', e => setView(e.currentTarget.dataset.goto));
+  icons();
+}
+
+let shownZone = null;
+function openZone(id, pin) {
+  if (flow.running) return;
+  if (pin) pinned = id;
+  if (shownZone !== id || pin) { zonePanel(id); shownZone = id; }
+  markActive();
+}
+function closePanel() { pinned = null; shownZone = null; markActive(); overviewPanel(); }
+
+/* ---------- Tooltip y eventos de hotspots ---------- */
+const tip = document.getElementById('tip');
+svg.addEventListener('mouseover', e => {
+  const h = e.target.closest('.hotspot'); if (!h) return;
+  const z = ZONES[h.dataset.zone];
+  tip.innerHTML = `<div class="font-semibold">${z.n}. ${z.name}</div><div class="mono text-[11px] text-blue-200">${fmt(z.budget)} · ${pct(z.budget)}</div>`;
+  tip.classList.remove('hidden');
+  if (!pinned) openZone(h.dataset.zone, false);
+});
+svg.addEventListener('mousemove', e => { tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; });
+svg.addEventListener('mouseout', e => {
+  const h = e.target.closest('.hotspot');
+  if (h && !h.contains(e.relatedTarget)) tip.classList.add('hidden');
+});
+svg.addEventListener('click', e => {
+  const h = e.target.closest('.hotspot');
+  if (h) openZone(h.dataset.zone, true); else if (pinned && !flow.running) closePanel();
+});
+
+/* ---------- Barra de resumen financiero ---------- */
+function finBar() {
+  const total = Object.values(BLOCKS).reduce((a, b) => a + b.budget, 0);
+  const zonesTotal = Object.values(ZONES).reduce((a, z) => a + z.budget, 0);
+  document.getElementById('totalLabel').textContent = fmt(total) + ' USD';
+  const ok = total === TOTAL_BUDGET && zonesTotal === TOTAL_BUDGET;
+  const chk = document.getElementById('checkLabel');
+  chk.textContent = ok ? '✓ Cuadre exacto' : '⚠ Descuadre';
+  chk.className = 'text-[11px] px-2 py-0.5 rounded-full font-semibold ' + (ok ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800');
+  document.getElementById('finBar').innerHTML = Object.entries(BLOCKS).map(([k, b]) => `
+    <div class="seg h-full flex items-center justify-between px-3 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap overflow-hidden"
+         style="width:${b.budget / total * 100}%;background:${b.color}" data-block="${k}" title="${b.name}">
+      <span class="truncate">${k} · ${b.short}</span><span class="mono ml-2">${fmt(b.budget)} · ${(b.budget / total * 100).toFixed(1)}%</span>
+    </div>`).join('');
+  document.querySelectorAll('.seg').forEach(seg => {
+    seg.addEventListener('mouseenter', () => svg.dataset.focus = seg.dataset.block);
+    seg.addEventListener('mouseleave', () => delete svg.dataset.focus);
+    seg.addEventListener('click', () => {
+      const first = Object.entries(ZONES).find(([, z]) => z.block === seg.dataset.block)[0];
+      setView(seg.dataset.block === 'A' ? 'ext' : seg.dataset.block === 'B' ? 'pb' : 'pa');
+      openZone(first, true);
+    });
+  });
+}
+
+/* =====================================================================
+   5. SIMULADOR DE FLUJO DEL JUGADOR
+   Residencia → Comedor → Vestuario → Gimnasio → Campo → Sala de Aguas → Fisio
+   ===================================================================== */
+const FLOW_STEPS = [
+  { view: 'pa', zone: 'resid', time: '07:30', title: 'Despertar en la Residencia', desc: 'Control de peso y cuestionario de bienestar (wellness) en la habitación. Baja por el núcleo vertical.', d: 'M190,135 L270,135 L270,360 L470,360' },
+  { view: 'pb', zone: 'comedor', time: '08:00', title: 'Desayuno en el Comedor', desc: 'Buffet pautado por nutrición; hidratación y suplementación personalizadas en la barra.', d: 'M470,360 L470,310 L400,200' },
+  { view: 'pb', zone: 'vest', time: '09:15', title: 'Vestuario', desc: 'Cambio de ropa, colocación de chaleco GPS y vendajes preventivos.', d: 'M400,200 L575,200 L575,400 L650,400' },
+  { view: 'pb', zone: 'gym', time: '09:45', title: 'Activación en el Gimnasio', desc: 'Activación neuromuscular, trabajo isoinercial y sprints en el carril de 30 m.', d: 'M650,400 L650,322 L700,322 L700,292 L900,292' },
+  { view: 'pb', zone: 'campo1', time: '10:30', title: 'Entrenamiento en el Campo 1', desc: 'Sale por el túnel directo al césped híbrido. La sesión se filma desde la torre de la grada.', d: 'M900,292 L940,292 L940,460 L1090,460 L1090,330 L1180,330' },
+  { view: 'pb', zone: 'hidro', time: '12:15', title: 'Recuperación en la Sala de Aguas', desc: 'Contraste frío/calor y duchas bitérmicas. Entrada directa desde el túnel.', d: 'M1180,330 L1090,330 L1090,460 L940,460 L940,488 L680,488 L680,560' },
+  { view: 'pb', zone: 'fisio', time: '12:45', title: 'Fisioterapia y control médico', desc: 'Tratamiento preventivo, ecografía si es necesario y registro de carga en datos GPS.', d: 'M680,560 L770,560 L820,600' },
+];
+const flow = { running: false, timers: [], raf: null };
+
+function flowPanel(active) {
+  panel.innerHTML = `<div class="p-5">
+    <div class="text-[11px] mono text-amber-600 font-semibold tracking-wider mb-1">SIMULADOR DE FLUJO</div>
+    <h2 class="text-xl font-extrabold text-slate-900 leading-tight">Jornada de un futbolista concentrado</h2>
+    <p class="text-sm text-slate-600 mt-1 mb-4">Recorrido diario optimizado: trayectos cortos, sin cruces entre zonas húmedas y secas y sin interferir con la residencia.</p>
+    <ol class="relative border-l-2 border-slate-200 ml-2 space-y-4">
+      ${FLOW_STEPS.map((st, i) => {
+        const z = ZONES[st.zone], on = i === active, done = i < active;
+        return `<li class="ml-5 ${on ? '' : done ? 'opacity-60' : 'opacity-40'} transition">
+          <span class="absolute -left-[11px] w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold ${on ? 'bg-amber-400 text-slate-900 ring-4 ring-amber-100' : done ? 'bg-green-600 text-white' : 'bg-slate-300 text-white'}">${done ? '✓' : i + 1}</span>
+          <div class="flex items-center gap-2 text-[11px] mono text-slate-500"><span class="font-bold text-slate-800">${st.time}</span>· ${VIEWS[st.view].title.split('·')[0].trim()}</div>
+          <div class="font-semibold text-sm text-slate-900 flex items-center gap-1.5"><i data-lucide="${z.icon}" class="w-4 h-4 text-blue-700"></i>${st.title}</div>
+          ${on ? `<p class="text-[13px] text-slate-600 mt-1 fade-in">${st.desc}</p>` : ''}
+        </li>`;
+      }).join('')}
+    </ol>
+    ${active >= FLOW_STEPS.length ? `<div class="mt-5 text-sm bg-green-50 text-green-900 rounded-xl p-3 flex gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 mt-0.5 shrink-0"></i>Recorrido completo: todas las conexiones del ciclo diario se resuelven en menos de 2 minutos a pie.</div>` : ''}
+  </div>`;
+  icons();
+}
+
+function clearFlow() {
+  flow.timers.forEach(clearTimeout); flow.timers = [];
+  cancelAnimationFrame(flow.raf);
+  ['flow-pb', 'flow-pa'].forEach(id => { const g = document.getElementById(id); if (g) g.innerHTML = ''; });
+  document.querySelectorAll('.hotspot.flow-on').forEach(h => h.classList.remove('flow-on'));
+}
+
+function stopFlow(showOverview = true) {
+  flow.running = false; clearFlow();
+  const btn = document.getElementById('flowBtn');
+  btn.querySelector('span').textContent = 'Simular flujo del jugador';
+  btn.classList.remove('bg-red-500', 'hover:bg-red-400', 'text-white');
+  if (showOverview) { pinned = null; overviewPanel(); }
+}
+
+function startFlow() {
+  clearFlow(); flow.running = true; pinned = null; markActive();
+  const btn = document.getElementById('flowBtn');
+  btn.querySelector('span').textContent = 'Detener simulación';
+  btn.classList.add('bg-red-500', 'hover:bg-red-400', 'text-white');
+  runStep(0);
+}
+
+function runStep(i) {
+  if (!flow.running) return;
+  flowPanel(i);
+  if (i >= FLOW_STEPS.length) {
+    flow.timers.push(setTimeout(() => { if (flow.running) stopFlow(false); }, 400));
+    return;
+  }
+  const st = FLOW_STEPS[i];
+  setView(st.view);
+  document.querySelectorAll('.hotspot.flow-on').forEach(h => h.classList.remove('flow-on'));
+  document.querySelectorAll(`#view-${st.view} .hotspot[data-zone="${st.zone}"]`).forEach(h => h.classList.add('flow-on'));
+  document.querySelectorAll(`#flow-${st.view} .flow-path`).forEach(p => p.classList.add('done'));
+
+  const layer = document.getElementById('flow-' + st.view);
+  const NS = 'http://www.w3.org/2000/svg';
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', st.d); path.setAttribute('class', 'flow-path');
+  layer.appendChild(path);
+  const len = path.getTotalLength();
+  path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+  const runner = document.createElementNS(NS, 'circle');
+  runner.setAttribute('r', 9); runner.setAttribute('class', 'flow-runner');
+  const p0 = path.getPointAtLength(0); runner.setAttribute('cx', p0.x); runner.setAttribute('cy', p0.y);
+  layer.appendChild(runner);
+
+  const dur = Math.max(1200, len * 4.5), t0 = performance.now();
+  const tick = now => {
+    if (!flow.running) return;
+    const k = Math.min(1, (now - t0) / dur), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    path.style.strokeDashoffset = len * (1 - e);
+    const p = path.getPointAtLength(len * e);
+    runner.setAttribute('cx', p.x); runner.setAttribute('cy', p.y);
+    if (k < 1) flow.raf = requestAnimationFrame(tick);
+    else flow.timers.push(setTimeout(() => { runner.remove(); runStep(i + 1); }, 1100));
+  };
+  // Pequeña pausa al cambiar de planta para que se aprecie la transición
+  flow.timers.push(setTimeout(() => { flow.raf = requestAnimationFrame(tick); }, 350));
+}
+
+document.getElementById('flowBtn').addEventListener('click', () => flow.running ? stopFlow() : startFlow());
+document.querySelectorAll('.view-btn').forEach(b => b.addEventListener('click', () => { if (flow.running) stopFlow(); setView(b.dataset.view); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (flow.running) stopFlow(); else closePanel(); } });
+
+/* ---------- Arranque ---------- */
+render();
+document.getElementById('viewTitle').textContent = VIEWS.ext.title;
+document.getElementById('viewSub').textContent = VIEWS.ext.sub;
+finBar();
+overviewPanel();
+icons();
+</script>
+</body>
+</html>
